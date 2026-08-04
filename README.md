@@ -1,17 +1,18 @@
+# AIC2026
+
+## Project Structure
+
+```text
 AIC2026/
 ├── configs/
 │   ├── models.yaml
 │   └── paths.yaml
-│
 ├── data/
 │   └── .gitkeep
-│
 ├── models/
 │   └── .gitkeep
-│
 ├── outputs/
 │   └── .gitkeep
-│
 ├── src/
 │   ├── common/
 │   ├── retrieval/
@@ -20,9 +21,9 @@ AIC2026/
 │   │   ├── qa/
 │   │   └── trake/
 │   └── api/
-│
 ├── tests/
 ├── ui/
 ├── .gitignore
 ├── requirements.txt
 └── README.md
+```
