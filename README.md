@@ -1,26 +1,27 @@
-
 ```text
 AIC2026/
-├── configs/
+├── configs/              # Model and path configurations
 │   ├── models.yaml
 │   └── paths.yaml
-├── data/
+├── data/                 # Local dataset, do not push to GitHub
 │   └── .gitkeep
-├── models/
+├── models/               # Model weights
 │   └── .gitkeep
-├── outputs/
+├── outputs/              # Generated results
 │   └── .gitkeep
-├── src/
-│   ├── common/
-│   ├── retrieval/
+├── src/                  # Main source code
+│   ├── common/           # Shared utilities
+│   ├── retrieval/        # Video and keyframe retrieval
 │   ├── tasks/
-│   │   ├── kis/
-│   │   ├── qa/
-│   │   └── trake/
-│   └── api/
-├── tests/
-├── ui/
-├── .gitignore
-├── requirements.txt
-└── README.md
+│   │   ├── kis/          # Textual KIS
+│   │   ├── qa/           # Question Answering
+│   │   └── trake/        # TRAKE
+│   └── api/              # Module integration API
+├── tests/                # Test code
+├── ui/                   # User interface
+├── .gitignore            # Ignored files
+├── requirements.txt      # Python dependencies
+└── README.md             # Project documentation
 ```
+
+> Do not push large files from `data/`, `models/`, or `outputs/` to GitHub.
