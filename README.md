@@ -1,6 +1,3 @@
-# AIC2026
-
-## Project Structure
 
 ```text
 AIC2026/
