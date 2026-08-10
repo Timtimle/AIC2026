@@ -1,0 +1,26 @@
+Place this folder at:
+  AIC2026/src/retrieval/
+
+Shared API:
+  from src.retrieval import RetrievalEngine
+  engine = RetrievalEngine()
+  payload = engine.search("three people standing beside a car", top_k=100)
+  results = payload["results"]
+
+Interactive debug runner from the project root:
+  python -m src.retrieval
+
+Expected data:
+  data/index_siglip2/features.npy
+  data/index_siglip2/metadata.jsonl
+  data/index_objects/offsets.npy
+  data/index_objects/class_ids.npy
+  data/index_objects/scores.npy
+  data/index_objects/boxes.npy
+  data/index_objects/classes.json
+
+Optional environment variables:
+  GOOGLE_TRANSLATE_API_KEY
+  QWEN_QUERY_MODEL
+  ENABLE_QWEN_EXPANSION
+  AIC2026_ROOT
