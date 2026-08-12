@@ -61,6 +61,39 @@ class TrakePipeline:
         )
         timing["event_shortlist_and_video_aggregation"] = time.perf_counter() - start
 
+        # TRAKE_GLOBAL_SIGLIP_RESCUE_V1
+        __global_rescue_meta = {
+            "enabled": False,
+            "added_candidates": 0,
+            "elapsed_seconds": 0.0,
+        }
+        start = time.perf_counter()
+        if getattr(self.config, "use_global_siglip_rescue", False):
+            from .global_rescue import merge_global_siglip_rescue
+
+            __decomp_dict = decomposition.to_dict()
+            __rescue_query = str(
+                __decomp_dict.get("query_english")
+                or query
+            )
+            candidates, __global_rescue_meta = merge_global_siglip_rescue(
+                retrieval=self.retrieval,
+                query=__rescue_query,
+                candidates=candidates,
+                n_events=len(decomposition.events),
+                rescue_k=getattr(
+                    self.config,
+                    "global_siglip_rescue_k",
+                    30,
+                ),
+                rescue_coverage_ratio=getattr(
+                    self.config,
+                    "global_siglip_rescue_coverage_ratio",
+                    1.0,
+                ),
+            )
+        timing["global_siglip_rescue"] = time.perf_counter() - start
+
         start = time.perf_counter()
         aligned_results: list[dict[str, Any]] = []
         for candidate_rank, candidate in enumerate(candidates, start=1):
@@ -138,6 +171,112 @@ class TrakePipeline:
                 }
             )
 
+        # TRAKE_VLM_PIPELINE
+        __vlm_results = aligned_results
+        __vlm_meta = {"elapsed_seconds": 0.0}
+        if getattr(self.config, 'use_vlm_reranker', False):
+            from .vlm_reranker import rerank_dante_results
+            __vlm_results, __vlm_meta = rerank_dante_results(
+                query=query,
+                decomposition=decomposition.to_dict(),
+                results=aligned_results,
+                config=self.config,
+            )
+
+        # TRAKE_DANTE_TOP3_SAFETY_V1
+        if (
+            getattr(self.config, "use_vlm_reranker", False)
+            and getattr(self.config, "use_dante_topk_safety", True)
+            and __vlm_results
+            and aligned_results
+        ):
+            __protect_k = max(
+                0,
+                int(getattr(self.config, "dante_safety_top_k", 3)),
+            )
+            __final_k = max(
+                __protect_k,
+                int(getattr(self.config, "dante_safety_final_k", 5)),
+            )
+            __final_k = min(__final_k, len(__vlm_results))
+
+            def __vid(item: dict[str, Any]) -> str:
+                value = str(item.get("video_id") or "").strip()
+                if value.lower().endswith(".mp4"):
+                    value = value[:-4]
+                return value
+
+            __protected_order = [
+                __vid(item)
+                for item in aligned_results[:__protect_k]
+                if __vid(item)
+            ]
+            __protected = set(__protected_order)
+
+            __top = list(__vlm_results[:__final_k])
+            __top_ids = {__vid(item) for item in __top}
+
+            for __protected_id in __protected_order:
+                if __protected_id in __top_ids:
+                    continue
+
+                __candidate = next(
+                    (
+                        item
+                        for item in __vlm_results
+                        if __vid(item) == __protected_id
+                    ),
+                    None,
+                )
+                if __candidate is None:
+                    continue
+
+                __replace_index = None
+                for __j in range(len(__top) - 1, -1, -1):
+                    if __vid(__top[__j]) not in __protected:
+                        __replace_index = __j
+                        break
+
+                if __replace_index is None:
+                    break
+
+                __top_ids.discard(__vid(__top[__replace_index]))
+                __top[__replace_index] = __candidate
+                __top_ids.add(__protected_id)
+
+            __selected_ids = {__vid(item) for item in __top}
+            __remainder = [
+                item
+                for item in __vlm_results
+                if __vid(item) not in __selected_ids
+            ]
+            __vlm_results = __top + __remainder
+
+        # TRAKE_FINAL_VIDEO_DEDUPE_V1
+        if __vlm_results:
+            __deduped_results: list[dict[str, Any]] = []
+            __seen_video_ids: set[str] = set()
+
+            for __item in __vlm_results:
+                __video_id = str(__item.get("video_id") or "").strip()
+                if __video_id.lower().endswith(".mp4"):
+                    __video_id = __video_id[:-4]
+
+                if not __video_id or __video_id in __seen_video_ids:
+                    continue
+
+                __seen_video_ids.add(__video_id)
+                __deduped_results.append(__item)
+
+            __vlm_results = __deduped_results
+
+        # TRAKE_FINAL_OUTPUT_TIMING_V4
+        timing["core_total"] = timing["total"]
+        timing["vlm_rerank"] = float(
+            __vlm_meta.get("elapsed_seconds", 0.0) or 0.0
+        )
+        timing["total_end_to_end"] = time.perf_counter() - total_start
+
         return {
             "version": TRAKE_VERSION,
             "query": query,
@@ -149,12 +288,15 @@ class TrakePipeline:
                 "event_focus_boost": self.config.event_focus_boost,
                 "dante_lambda": self.config.dante_lambda,
                 "use_object_shortlist": self.config.use_object_shortlist,
+                "use_global_siglip_rescue": getattr(self.config, "use_global_siglip_rescue", False),
+                "global_siglip_rescue_k": getattr(self.config, "global_siglip_rescue_k", 30),
                 "siglip_model": self.retrieval.config.siglip_model_id,
             },
             "decomposition": decomposition.to_dict(),
             "event_top_frames": event_debug,
             "candidate_videos": candidates,
-            "results": aligned_results,
+            "global_siglip_rescue": __global_rescue_meta,
+            "results": __vlm_results,
             "timing_seconds": timing,
         }
 
@@ -198,8 +340,18 @@ class TrakePipeline:
             if event["objects"]:
                 print("  objects    :", json.dumps(event["objects"], ensure_ascii=False))
 
-        print("\n=== DANTE TOP VIDEOS ===")
+        print("\n=== TRAKE FINAL TOP VIDEOS ===")
         for rank, result in enumerate(payload["results"], start=1):
+            if result.get('vlm_score') is not None:
+                __before = result.get('dante_rank_before_vlm')
+                __before_text = f'#{__before}' if __before is not None else '?'
+                print(
+                    f'    [VLM] score={float(result.get("vlm_score", 0.0)):.1f} '
+                    f'| DANTE_RANK={__before_text} '
+                    f'| phase={result.get("vlm_phase", "?")}'
+                )
+                if result.get('vlm_reason'):
+                    print(f'    [VLM] {result["vlm_reason"]}')
             print(
                 f"{rank:02d}. {result['video_id']} | "
                 f"DANTE={result['dante_score_mean']:.4f} | "

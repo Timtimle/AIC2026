@@ -103,7 +103,7 @@ class EventRetriever:
                 ranking.append(item)
 
             if (
-                self.config.use_object_shortlist
+                False  # TRAKE_OBJECT_RERANK_OFF
                 and self.retrieval.objects.ready
                 and event.objects
             ):

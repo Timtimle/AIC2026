@@ -8,6 +8,22 @@ from dataclasses import dataclass
 class TrakeConfig:
     """Runtime configuration for the TRAKE pipeline."""
 
+    # TRAKE_VLM_CONFIG
+    use_vlm_reranker: bool = True
+    vlm_model: str = "gpt-4.1"
+    vlm_top_k: int = 20
+    vlm_refine_top: int = 5
+    vlm_refine_frames_per_event: int = 3
+    vlm_refine_frame_radius: int = 4
+    vlm_refine_dante_top: int = 5
+    vlm_refine_pool_max: int = 8
+    use_dante_topk_safety: bool = True
+    dante_safety_top_k: int = 3
+    dante_safety_final_k: int = 5
+    use_global_siglip_rescue: bool = True
+    global_siglip_rescue_k: int = 30
+    global_siglip_rescue_coverage_ratio: float = 1.0
+
     event_top_k: int = 1500
     candidate_video_k: int = 100
     final_video_k: int = 20
