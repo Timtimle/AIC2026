@@ -64,3 +64,79 @@ AIC2026/
 ├── requirements.txt
 └── README.md
 ```
+
+# AIC2026 TRAKE
+
+## Setup
+
+Install dependencies:
+
+```powershell
+pip install -r requirements.txt
+pip install -r requirements-ui.txt
+```
+
+## OpenAI API Key
+
+TRAKE requires an OpenAI API key for:
+- GPT query decomposition
+- VLM reranking
+
+PowerShell:
+
+```powershell
+$env:OPENAI_API_KEY="YOUR_API_KEY"
+```
+
+CMD:
+
+```cmd
+set OPENAI_API_KEY=YOUR_API_KEY
+```
+
+Do **not** commit your API key to GitHub.
+
+## Run TRAKE
+
+```powershell
+python scripts/run_trake.py
+```
+
+Enter a multi-event query when prompted.
+
+## Run UI
+
+```powershell
+python scripts/run_ui.py
+```
+
+Open:
+
+```text
+http://127.0.0.1:8000
+```
+
+## Run UI Demo Mode
+
+Demo mode does not require dataset files or an OpenAI API key.
+
+PowerShell:
+
+```powershell
+$env:AIC_UI_DEMO="1"
+python scripts/run_ui.py
+```
+
+CMD:
+
+```cmd
+set AIC_UI_DEMO=1
+python scripts\run_ui.py
+```
+
+## Notes
+
+- Keep `data/`, `models/`, `outputs/`, large indexes, and API keys local.
+- Do not push dataset files or secrets to GitHub.
+- TRAKE outputs a ranked video and semantic keyframes for each event in temporal order.
+
