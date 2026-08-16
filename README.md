@@ -94,7 +94,6 @@ CMD:
 set OPENAI_API_KEY=YOUR_API_KEY
 ```
 
-Do **not** commit your API key to GitHub.
 
 ## Run TRAKE
 
@@ -118,7 +117,6 @@ http://127.0.0.1:8000
 
 ## Run UI Demo Mode
 
-Demo mode does not require dataset files or an OpenAI API key.
 
 PowerShell:
 
@@ -133,10 +131,4 @@ CMD:
 set AIC_UI_DEMO=1
 python scripts\run_ui.py
 ```
-
-## Notes
-
-- Keep `data/`, `models/`, `outputs/`, large indexes, and API keys local.
-- Do not push dataset files or secrets to GitHub.
-- TRAKE outputs a ranked video and semantic keyframes for each event in temporal order.
 
