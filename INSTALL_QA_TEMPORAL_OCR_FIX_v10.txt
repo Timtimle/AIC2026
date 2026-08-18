@@ -1,0 +1,37 @@
+AIC2026 Q&A TEMPORAL OCR/ASR EVIDENCE FIX v10
+
+1) Stop the UI (Ctrl+C).
+
+2) Extract this ZIP over:
+   E:\Projects\AIC2026\AIC2026
+
+3) IMPORTANT if your local OCR is still the old/incomplete file:
+   - Back up data\ocr\ocr.jsonl
+   - Put the full 177,321-record OCR file at:
+       data\ocr\ocr.jsonl
+   - Make sure data\ocr contains only the OCR corpus files you intend to ingest.
+
+4) Rebuild the combined OCR/ASR text index after replacing OCR:
+
+   cd /d E:\Projects\AIC2026\AIC2026
+   python scripts\build_kis_text_index.py --auto --replace
+
+   Expected output DB:
+   data\index_kis_text\kis_text.sqlite3
+
+5) Run QA/tests if desired:
+   python -m pytest -q
+
+6) Start UI:
+   python scripts\run_ui.py
+
+7) Ctrl+F5 and retest:
+   EVENT:
+   một người phụ nữ khuyết tật ngồi xe lăn đang sinh sống tại HCM
+
+   QUESTION:
+   Người phụ nữ đó tên là gì?
+
+   Expected evidence should now include local OCR/ASR around the localized L30_V012 moment; the final answer should be Huỳnh Thanh Thảo when that evidence is supplied to the VLM.
+
+No OCR retraining is required.

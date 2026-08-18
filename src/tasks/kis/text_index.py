@@ -172,6 +172,109 @@ class AuxiliaryTextIndex:
             output.append(item)
         return output
 
+    def evidence_for_row_indices(
+        self,
+        row_indices: Iterable[int],
+        modalities: Iterable[str],
+        *,
+        limit: int = 64,
+    ) -> list[dict[str, Any]]:
+        """Fetch OCR/ASR evidence already anchored to known metadata rows.
+
+        This is intentionally *not* a semantic search. Q&A first localizes the
+        answer moment visually, then uses this fast indexed lookup to expose
+        text attached to that temporal neighborhood even when the answer text
+        has no lexical overlap with the question (for example a person's name
+        in a lower-third).
+
+        The method is additive and does not change KIS/TRAKE retrieval. It uses
+        the existing ``idx_records_row`` B-tree, performs no model inference,
+        and keeps all modalities at the same row instead of deduplicating them.
+        """
+        if not self.ready:
+            return []
+
+        mods = [str(value) for value in modalities if self.has(str(value))]
+        if not mods:
+            return []
+
+        indices: list[int] = []
+        seen_indices: set[int] = set()
+        for value in row_indices:
+            try:
+                idx = int(value)
+            except Exception:
+                continue
+            if idx < 0 or idx >= len(self.metadata) or idx in seen_indices:
+                continue
+            seen_indices.add(idx)
+            indices.append(idx)
+
+        if not indices:
+            return []
+
+        # SQLite commonly supports >=999 bound variables. Q&A temporal windows
+        # are normally <200 rows, but chunking keeps this method safe for custom
+        # settings without changing the database schema.
+        max_rows = max(1, int(limit))
+        raw_rows: list[tuple[Any, ...]] = []
+        chunk_size = 800
+        for start in range(0, len(indices), chunk_size):
+            chunk = indices[start : start + chunk_size]
+            row_marks = ",".join("?" for _ in chunk)
+            mod_marks = ",".join("?" for _ in mods)
+            sql = (
+                "SELECT r.row_index, r.video_id, r.keyframe_id, r.modality, r.text, "
+                + ("r.text_norm, " if self.has_text_norm else "r.text, ")
+                + "0.0 AS rank_score "
+                + (", r.timestamp_seconds, r.start_sec, r.end_sec " if self.has_timestamps else " ")
+                + f"FROM records AS r WHERE r.row_index IN ({row_marks}) "
+                + f"AND r.modality IN ({mod_marks})"
+            )
+            try:
+                raw_rows.extend(self._connection().execute(sql, [*chunk, *mods]).fetchall())
+            except sqlite3.OperationalError:
+                continue
+            if len(raw_rows) >= max_rows * 4:
+                break
+
+        order = {idx: pos for pos, idx in enumerate(indices)}
+        raw_rows.sort(key=lambda row: (order.get(int(row[0]), 10**9), str(row[3])))
+
+        output: list[dict[str, Any]] = []
+        seen_records: set[tuple[int, str, str]] = set()
+        for raw in raw_rows:
+            try:
+                index = int(raw[0])
+            except Exception:
+                continue
+            modality = str(raw[3])
+            text = str(raw[4])
+            dedupe_key = (index, modality, text)
+            if dedupe_key in seen_records:
+                continue
+            seen_records.add(dedupe_key)
+
+            item = dict(self.metadata[index])
+            item.update(
+                index=index,
+                video_id=str(raw[1]),
+                keyframe_id=str(raw[2] or item.get("keyframe_id") or ""),
+                text_modality=modality,
+                text_evidence=text,
+                text_norm=str(raw[5]),
+                text_bm25=0.0,
+                cosine_score=0.0,
+            )
+            if self.has_timestamps and len(raw) >= 10:
+                item["text_timestamp_seconds"] = raw[7]
+                item["text_start_sec"] = raw[8]
+                item["text_end_sec"] = raw[9]
+            output.append(item)
+            if len(output) >= max_rows:
+                break
+        return output
+
     def search(
         self,
         query: str,

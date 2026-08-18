@@ -1,0 +1,12 @@
+AIC2026 Q&A v12 install
+
+1) Stop the UI (Ctrl+C).
+2) Extract this ZIP over the AIC2026 project root.
+   Example: E:\Projects\AIC2026\AIC2026
+3) No OCR rebuild and no text-index rebuild are needed if v10/v11 was already installed and the full OCR SQLite index is already built.
+4) Start:
+   python scripts\run_ui.py
+5) Browser: Ctrl+F5
+6) Test the failing Q&A again.
+
+This patch only changes Q&A pipeline code plus the v10 text-index helper it depends on. KIS retrieval, TRAKE, SigLIP2, PE-Core, object retrieval and DANTE are not changed.
