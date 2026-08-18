@@ -1,11 +1,3 @@
-# AIC2026 — Multimodal Video Retrieval Workstation
-
-> A competition-oriented local workstation for **Textual KIS**, **Q&A / VQA**, and **TRAKE** over the AIC2026 video corpus.
->
-> This repository contains the application code. Large datasets, keyframes, model/index files, generated outputs, and secrets are intentionally kept outside normal Git commits.
-
----
-
 ## 1. What this project does
 
 AIC2026 is a multimodal video retrieval system designed around fast operator inspection and precise frame-level submission.
