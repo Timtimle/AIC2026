@@ -1,0 +1,488 @@
+{
+  "schema_version": "1.0",
+  "suite_id": "aic2026-local-regression-v1",
+  "description": "Small, provenance-tracked local evaluation suite for KIS, Q&A, and TRAKE. It is a regression suite over known local cases, not a claim of global AIC2026 benchmark coverage.",
+  "cutoffs": [
+    1,
+    5,
+    20,
+    50,
+    100
+  ],
+  "data_expectations": {
+    "ocr_frame_records": 177321
+  },
+  "protocol": {
+    "kis_profile": "competition",
+    "search_mode": "auto",
+    "kis_result_source": "fusion",
+    "kis_query_language": "en",
+    "result_depth": 100,
+    "kis_result_depth": 2000,
+    "deduplicate_videos_before_video_rank": true,
+    "result_cache": false,
+    "warmup_runs_per_task": 1,
+    "timed_repetitions_per_case": 1,
+    "warmups_are_scored": false,
+    "latency_clock": "time.perf_counter",
+    "latency_unit": "seconds",
+    "latency_aggregation": "Aggregate timed case executions within each task and stage; initialization and warmups are recorded separately.",
+    "qa": {
+      "visual_top_k": 100,
+      "text_top_k": 20,
+      "answer_mode": "live_when_openai_api_key_is_available",
+      "answer_normalization": "Unicode NFKD, accent folding, case folding, alphanumeric tokenization, and whitespace collapse",
+      "missing_live_answer_metrics": "not_available",
+      "cutoffs_above_effective_output_depth": "not_available"
+    },
+    "trake": {
+      "mode": "fast",
+      "decomposition": "live_configured_decomposer",
+      "frame_match": "strict_keyframe_or_original_frame_id",
+      "unannotated_frame_metrics": "not_available"
+    }
+  },
+  "warmups": {
+    "kis": [
+      {
+        "query": "A person speaks indoors while seated near a table."
+      }
+    ],
+    "qa": [
+      {
+        "event_description": "A person speaks indoors while seated near a table.",
+        "question": "Where is the person speaking?",
+        "run_answer": false
+      }
+    ],
+    "trake": [
+      {
+        "query": "A person walks outdoors, then enters a room, and later sits at a table."
+      }
+    ]
+  },
+  "kis": {
+    "cases_file": "benchmarks/kis_special_cases.json",
+    "case_id_field": "id",
+    "query_field": "query_en",
+    "gold_video_field": "gt_video_id",
+    "diagnostic_only_case_ids": [
+      "ambiguous_cyclists"
+    ],
+    "ground_truth_level": "video_only",
+    "notes": [
+      "The source file remains the single source of truth for existing KIS regression prompts.",
+      "The deliberately ambiguous cyclist case is executed and reported, but is excluded from protected aggregate quality metrics.",
+      "No frame-level KIS labels are asserted by this manifest."
+    ]
+  },
+  "qa": {
+    "cases": [
+      {
+        "case_id": "qa_l30_name_verified",
+        "event_description": "mot nguoi phu nu khuyet tat ngoi xe lan dang sinh song tai HCM",
+        "question": "Nguoi phu nu do ten la gi?",
+        "gold_video_ids": [
+          "L30_V012"
+        ],
+        "answer_ground_truth": {
+          "aliases": [
+            "Huỳnh Thanh Thảo",
+            "Huynh Thanh Thao"
+          ],
+          "required_concepts": [
+            {
+              "id": "person_name",
+              "concept_id": "person_name",
+              "aliases": [
+                "Huỳnh Thanh Thảo",
+                "Huynh Thanh Thao"
+              ]
+            }
+          ],
+          "semantic_min_concept_recall": 1.0
+        },
+        "evidence_ground_truth": {
+          "match_policy": "any",
+          "frames": [
+            {
+              "video_id": "L30_V012",
+              "keyframe_id": "009",
+              "frame_id": 852,
+              "timestamp_seconds": 34.08
+            }
+          ]
+        },
+        "annotation_status": "locally_human_verified",
+        "provenance": [
+          {
+            "kind": "local_keyframe_visual_inspection",
+            "path": "data/keyframes/Keyframes_L30/L30_V012/009.jpg",
+            "observation": "The lower-third visibly identifies HUỲNH THANH THẢO and shows Củ Chi, TP.HCM."
+          },
+          {
+            "kind": "local_asr",
+            "path": "data/asr/asr.jsonl",
+            "locator": "video_id=L30_V012, segment_id=0",
+            "observation": "The speaker states her full name as Huỳnh Thanh Thảo."
+          },
+          {
+            "kind": "local_frame_mapping",
+            "path": "data/mapping/map-keyframes/L30_V012.csv",
+            "locator": "n=9"
+          },
+          {
+            "kind": "first_party_regression_test",
+            "path": "tests/test_qa_pipeline.py",
+            "locator": "name-evidence and candidate-video-context regressions"
+          }
+        ]
+      },
+      {
+        "case_id": "qa_l26_salmon_sandwich_verified",
+        "event_description": "A chef prepares salmon, coats it and fries it, then assembles a sandwich.",
+        "question": "What is made after the salmon is fried?",
+        "gold_video_ids": [
+          "L26_V406"
+        ],
+        "answer_ground_truth": {
+          "aliases": [
+            "sandwich",
+            "a sandwich",
+            "salmon sandwich",
+            "a salmon sandwich"
+          ],
+          "required_concepts": [
+            {
+              "id": "sandwich",
+              "concept_id": "sandwich",
+              "aliases": [
+                "sandwich",
+                "salmon sandwich"
+              ]
+            }
+          ],
+          "semantic_min_concept_recall": 1.0
+        },
+        "evidence_ground_truth": {
+          "match_policy": "any",
+          "frames": [
+            {
+              "video_id": "L26_V406",
+              "keyframe_id": "144",
+              "frame_id": 5985,
+              "timestamp_seconds": 239.4
+            },
+            {
+              "video_id": "L26_V406",
+              "keyframe_id": "150",
+              "frame_id": 6272,
+              "timestamp_seconds": 250.88
+            }
+          ]
+        },
+        "annotation_status": "locally_human_verified",
+        "provenance": [
+          {
+            "kind": "local_keyframe_visual_inspection",
+            "paths": [
+              "data/keyframes/Keyframes_L26_e/L26_V406/144.jpg",
+              "data/keyframes/Keyframes_L26_e/L26_V406/150.jpg"
+            ],
+            "observation": "The frames show the salmon sandwich being assembled and the assembled sandwich."
+          },
+          {
+            "kind": "local_frame_mapping",
+            "path": "data/mapping/map-keyframes/L26_V406.csv",
+            "locators": [
+              "n=144",
+              "n=150"
+            ]
+          },
+          {
+            "kind": "first_party_regression_test",
+            "path": "tests/test_qa_pipeline.py",
+            "locator": "salmon sandwich localization regressions"
+          }
+        ]
+      }
+    ]
+  },
+  "trake": {
+    "cases": [
+      {
+        "case_id": "trake_l21_boats_police_boxes",
+        "query": "A news report shows several small boats moving on a river, later police officers inspect a room, and afterward many cardboard boxes are laid out on the floor.",
+        "gold_video_ids": [
+          "L21_V005"
+        ],
+        "annotation_status": "repository_video_only",
+        "canonical_events": [
+          {
+            "event_id": "E1",
+            "description": "Several small boats move on a river.",
+            "evidence_ground_truth": null
+          },
+          {
+            "event_id": "E2",
+            "description": "Police officers inspect a room.",
+            "evidence_ground_truth": null
+          },
+          {
+            "event_id": "E3",
+            "description": "Many cardboard boxes are laid out on the floor.",
+            "evidence_ground_truth": null
+          }
+        ],
+        "provenance": [
+          {
+            "kind": "first_party_benchmark_csv",
+            "path": "benchmarks/results/recall_test_L21_V005.csv",
+            "row": 1
+          }
+        ]
+      },
+      {
+        "case_id": "trake_l21_round_boats_officer_boxes",
+        "query": "People travel across the water in round boats, later an officer questions a man indoors, and afterward the report shows a large pile of packaged boxes.",
+        "gold_video_ids": [
+          "L21_V005"
+        ],
+        "annotation_status": "repository_video_only",
+        "canonical_events": [
+          {
+            "event_id": "E1",
+            "description": "People travel across the water in round boats.",
+            "evidence_ground_truth": null
+          },
+          {
+            "event_id": "E2",
+            "description": "An officer questions a man indoors.",
+            "evidence_ground_truth": null
+          },
+          {
+            "event_id": "E3",
+            "description": "A large pile of packaged boxes is shown.",
+            "evidence_ground_truth": null
+          }
+        ],
+        "provenance": [
+          {
+            "kind": "first_party_benchmark_csv",
+            "path": "benchmarks/results/recall_test_L21_V005.csv",
+            "row": 2
+          }
+        ]
+      },
+      {
+        "case_id": "trake_l21_generic_authorities_packages",
+        "query": "Several people move across water, later authorities investigate something inside a building, and afterward many small packages are displayed together.",
+        "gold_video_ids": [
+          "L21_V005"
+        ],
+        "annotation_status": "repository_video_only",
+        "canonical_events": [
+          {
+            "event_id": "E1",
+            "description": "Several people move across water.",
+            "evidence_ground_truth": null
+          },
+          {
+            "event_id": "E2",
+            "description": "Authorities investigate inside a building.",
+            "evidence_ground_truth": null
+          },
+          {
+            "event_id": "E3",
+            "description": "Many small packages are displayed together.",
+            "evidence_ground_truth": null
+          }
+        ],
+        "provenance": [
+          {
+            "kind": "first_party_benchmark_csv",
+            "path": "benchmarks/results/recall_test_L21_V005.csv",
+            "row": 3
+          }
+        ]
+      },
+      {
+        "case_id": "trake_l26_seeds_mixture_drink",
+        "query": "A chef prepares seeds in a bowl, heats a light-colored mixture in a pot, and later assembles a cold drink with round toppings.",
+        "gold_video_ids": [
+          "L26_V442"
+        ],
+        "annotation_status": "repository_video_only",
+        "canonical_events": [
+          {
+            "event_id": "E1",
+            "description": "A chef prepares seeds in a bowl.",
+            "evidence_ground_truth": null
+          },
+          {
+            "event_id": "E2",
+            "description": "A light-colored mixture is heated in a pot.",
+            "evidence_ground_truth": null
+          },
+          {
+            "event_id": "E3",
+            "description": "A cold drink is assembled with round toppings.",
+            "evidence_ground_truth": null
+          }
+        ],
+        "provenance": [
+          {
+            "kind": "first_party_benchmark_csv",
+            "path": "scripts/eval/recall_test_L26_V442.csv",
+            "row": 1
+          }
+        ]
+      },
+      {
+        "case_id": "trake_l26_generic_mix_heat_drink",
+        "query": "A person mixes ingredients, later stirs something over heat, and finally adds several round items to a tall cold drink.",
+        "gold_video_ids": [
+          "L26_V442"
+        ],
+        "annotation_status": "repository_video_only",
+        "canonical_events": [
+          {
+            "event_id": "E1",
+            "description": "A person mixes ingredients.",
+            "evidence_ground_truth": null
+          },
+          {
+            "event_id": "E2",
+            "description": "The person stirs something over heat.",
+            "evidence_ground_truth": null
+          },
+          {
+            "event_id": "E3",
+            "description": "Several round items are added to a tall cold drink.",
+            "evidence_ground_truth": null
+          }
+        ],
+        "provenance": [
+          {
+            "kind": "first_party_benchmark_csv",
+            "path": "scripts/eval/recall_test_L26_V442.csv",
+            "row": 2
+          }
+        ]
+      },
+      {
+        "case_id": "trake_salmon_sequence_verified",
+        "query": "A chef slices a piece of salmon, later coats the salmon with flour and cooks it in a frying pan, and afterward assembles a sandwich with lettuce and sauce.",
+        "gold_video_ids": [
+          "L26_V406"
+        ],
+        "annotation_status": "locally_human_verified",
+        "canonical_events": [
+          {
+            "event_id": "E1",
+            "description": "A chef slices a piece of salmon.",
+            "evidence_ground_truth": {
+              "match_policy": "any",
+              "frames": [
+                {
+                  "video_id": "L26_V406",
+                  "keyframe_id": "084",
+                  "frame_id": 3599,
+                  "timestamp_seconds": 143.96
+                }
+              ]
+            }
+          },
+          {
+            "event_id": "E2",
+            "description": "The chef coats the salmon with flour.",
+            "evidence_ground_truth": {
+              "match_policy": "any",
+              "frames": [
+                {
+                  "video_id": "L26_V406",
+                  "keyframe_id": "098",
+                  "frame_id": 4164,
+                  "timestamp_seconds": 166.56
+                }
+              ]
+            }
+          },
+          {
+            "event_id": "E3",
+            "description": "The chef cooks the salmon in a frying pan.",
+            "evidence_ground_truth": {
+              "match_policy": "any",
+              "frames": [
+                {
+                  "video_id": "L26_V406",
+                  "keyframe_id": "105",
+                  "frame_id": 4462,
+                  "timestamp_seconds": 178.48
+                },
+                {
+                  "video_id": "L26_V406",
+                  "keyframe_id": "120",
+                  "frame_id": 5120,
+                  "timestamp_seconds": 204.8
+                }
+              ]
+            }
+          },
+          {
+            "event_id": "E4",
+            "description": "The chef assembles a sandwich with lettuce and sauce.",
+            "evidence_ground_truth": {
+              "match_policy": "any",
+              "frames": [
+                {
+                  "video_id": "L26_V406",
+                  "keyframe_id": "144",
+                  "frame_id": 5985,
+                  "timestamp_seconds": 239.4
+                },
+                {
+                  "video_id": "L26_V406",
+                  "keyframe_id": "150",
+                  "frame_id": 6272,
+                  "timestamp_seconds": 250.88
+                }
+              ]
+            }
+          }
+        ],
+        "provenance": [
+          {
+            "kind": "existing_trake_output",
+            "path": "outputs/trake_results.json",
+            "observation": "Contains this exact query and its four-event decomposition."
+          },
+          {
+            "kind": "local_frame_mapping",
+            "path": "data/mapping/map-keyframes/L26_V406.csv",
+            "locators": [
+              "n=84",
+              "n=98",
+              "n=105",
+              "n=120",
+              "n=144",
+              "n=150"
+            ]
+          },
+          {
+            "kind": "local_keyframe_visual_inspection",
+            "paths": [
+              "data/keyframes/Keyframes_L26_e/L26_V406/084.jpg",
+              "data/keyframes/Keyframes_L26_e/L26_V406/098.jpg",
+              "data/keyframes/Keyframes_L26_e/L26_V406/105.jpg",
+              "data/keyframes/Keyframes_L26_e/L26_V406/120.jpg",
+              "data/keyframes/Keyframes_L26_e/L26_V406/144.jpg",
+              "data/keyframes/Keyframes_L26_e/L26_V406/150.jpg"
+            ],
+            "observation": "Each strict accepted keyframe was visually checked for the corresponding event; no broad time ranges were inferred."
+          }
+        ]
+      }
+    ]
+  }
+}

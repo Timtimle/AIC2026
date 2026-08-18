@@ -1,0 +1,137 @@
+{
+  "schema_version": "aic2026-eval-gate-policy/v1",
+  "policy_id": "aic2026-local-no-quality-regression-v1",
+  "require_model_compatibility": false,
+  "require_index_compatibility": false,
+  "require_dataset_compatibility": true,
+  "quality_epsilon": 1e-12,
+  "protected_quality": {
+    "comparison": "integer_hit_count_must_not_decrease_when_defined; otherwise directional_value_must_not_regress",
+    "require_same_suite_id": true,
+    "require_same_workload_fingerprint": true,
+    "require_same_protocol_fingerprint": true,
+    "system_fingerprint_changes_are_diagnostic": true,
+    "missing_required_metric": "incomplete",
+    "increased_case_error_count": "fail",
+    "only_when_denominator_is_positive": true,
+    "metric_patterns": [
+      "kis.video_recall@1",
+      "kis.video_recall@5",
+      "kis.video_recall@20",
+      "kis.video_recall@50",
+      "kis.video_recall@100",
+      "kis.frame_recall@1",
+      "kis.frame_recall@5",
+      "kis.frame_recall@20",
+      "kis.frame_recall@50",
+      "kis.frame_recall@100",
+      "kis.reciprocal_video_rank",
+      "qa.video_recall@1",
+      "qa.video_recall@5",
+      "qa.video_recall@20",
+      "qa.video_recall@50",
+      "qa.video_recall@100",
+      "qa.answer_exact_accuracy",
+      "qa.answer_semantic_accuracy",
+      "qa.answer_token_f1",
+      "qa.answer_concept_recall",
+      "qa.evidence_frame_recall@1",
+      "qa.evidence_frame_recall@5",
+      "qa.evidence_frame_recall@20",
+      "qa.evidence_frame_recall@50",
+      "qa.evidence_frame_recall@100",
+      "qa.selected_evidence_frame_accuracy",
+      "trake.video_recall@1",
+      "trake.video_recall@5",
+      "trake.video_recall@20",
+      "trake.video_recall@50",
+      "trake.video_recall@100",
+      "trake.event_frame_recall@1",
+      "trake.event_frame_recall@5",
+      "trake.event_frame_recall@20",
+      "trake.event_frame_recall@50",
+      "trake.event_frame_recall@100",
+      "trake.sequence_frame_recall@1",
+      "trake.sequence_frame_recall@5",
+      "trake.sequence_frame_recall@20",
+      "trake.sequence_frame_recall@50",
+      "trake.sequence_frame_recall@100",
+      "trake.event_frame_accuracy",
+      "trake.sequence_frame_accuracy",
+      "trake.coherent_sequence_accuracy",
+      "trake.event_count_accuracy"
+    ],
+    "lower_cutoff_loss_cannot_be_offset_by_higher_cutoff_gain": true,
+    "diagnostic_only_cases_are_excluded": true
+  },
+  "latency": {
+    "enabled": true,
+    "require_environment_compatibility": true,
+    "excluded_scopes": [
+      "remote"
+    ],
+    "percentiles": {
+      "p50": {
+        "relative": 0.1,
+        "absolute_seconds": 0.1
+      },
+      "p95": {
+        "relative": 0.15,
+        "absolute_seconds": 0.5
+      }
+    },
+    "require_same_machine_fingerprint_for_hard_gate": true,
+    "different_machine_result": "incomparable_for_latency",
+    "compare_warm_samples_only": true,
+    "fail_when_both_relative_and_absolute_tolerances_are_exceeded": true,
+    "statistics": {
+      "p50": {
+        "maximum_relative_increase": 0.1,
+        "maximum_absolute_increase_seconds": 0.1
+      },
+      "p95": {
+        "maximum_relative_increase": 0.15,
+        "maximum_absolute_increase_seconds": 0.5
+      },
+      "max": {
+        "gate": false,
+        "report": true
+      }
+    },
+    "remote_or_nondeterministic_stage_patterns": [
+      "qa.answer_api",
+      "qa.openai_answer",
+      "qa.total_with_answer",
+      "trake.decomposition",
+      "trake.vlm_rerank",
+      "trake.total",
+      "trake.total_end_to_end"
+    ],
+    "remote_or_nondeterministic_stages": "report_only"
+  },
+  "waivers": {
+    "enabled": true,
+    "minimum_reason_length": 20,
+    "require_benefit": true
+  },
+  "waiver_requirements": {
+    "default_without_matching_waiver": "reject_regression",
+    "required_fields": [
+      "id",
+      "metric",
+      "baseline_snapshot_fingerprint",
+      "candidate_snapshot_fingerprint",
+      "maximum_regression",
+      "required_benefit",
+      "reason",
+      "owner",
+      "expires_at_utc"
+    ],
+    "minimum_rationale_characters": 20,
+    "expiry_required": true,
+    "must_pin_exact_snapshot_hashes": true,
+    "must_name_one_metric_per_waiver": true,
+    "must_demonstrate_required_benefit": true,
+    "expired_or_malformed_waiver": "reject_regression"
+  }
+}
