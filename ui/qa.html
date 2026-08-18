@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>AIC2026 Q&A Workbench</title>
+  <link rel="stylesheet" href="/assets/styles.css" />
+</head>
+<body class="kis-body qa-body">
+  <div class="kis-shell qa-shell">
+    <header class="kis-topbar kis-vbs-topbar">
+      <div class="kis-brand-block">
+        <div class="brand">AIC2026 <small>Q&amp;A WORKBENCH</small></div>
+        <div class="kis-subbrand">event retrieval → answer-moment localization → grounded answer</div>
+      </div>
+      <nav class="qa-task-tabs">
+        <a class="mode-tab" href="/kis">KIS</a>
+        <a class="mode-tab active" href="/qa">Q&amp;A</a>
+        <a class="mode-tab" href="/">TRAKE</a>
+      </nav>
+      <div id="qa-engine" class="engine"><span class="dot"></span><span>checking</span></div>
+    </header>
+
+    <section class="kis-command-deck qa-command-deck">
+      <div class="qa-input-stack">
+        <label class="qa-input-row">
+          <span class="qa-input-label">EVENT</span>
+          <textarea id="qa-event" class="qa-query-input" rows="2" autocomplete="off" autofocus
+                    placeholder="Paste the event description supplied by AIC2026 (used to retrieve the correct video)…"></textarea>
+        </label>
+        <label class="qa-input-row">
+          <span class="qa-input-label">QUESTION</span>
+          <input id="qa-question" class="qa-query-input" autocomplete="off"
+                 placeholder="Question about information inside that event…" />
+        </label>
+      </div>
+      <div class="qa-command-actions">
+        <select id="qa-mode" class="kis-compact-select" title="Visual retrieval strategy">
+          <option value="auto" selected>AUTO</option>
+          <option value="fast">FAST · SigLIP</option>
+          <option value="dual">DUAL · SigLIP+PE</option>
+          <option value="pe">PE rescue</option>
+        </select>
+        <select id="qa-limit" class="kis-compact-select" title="Localized visual evidence count"><option>12</option><option selected>20</option><option>30</option><option>50</option></select>
+        <button id="qa-search" class="btn primary">Find evidence <kbd>Enter</kbd></button>
+        <button id="qa-answer" class="btn secondary" disabled>Ask AI <kbd>A</kbd></button>
+      </div>
+      <div class="kis-query-meta-row qa-meta-row">
+        <div id="qa-status" class="kis-rewrite"><b>Ready.</b> Use EVENT for retrieval and QUESTION for exact answer-frame localization.</div>
+        <div id="qa-video-chips" class="kis-route-chips"></div>
+        <div id="qa-timing" class="kis-timing-line"></div>
+        <div class="kis-status">J/K inspect · double-click full frame · A optional VLM · C copy submission</div>
+      </div>
+    </section>
+
+    <main class="qa-workspace">
+      <section class="qa-main-column">
+        <section class="qa-answer-panel">
+          <div class="panel-head kis-vbs-panel-head">
+            <div class="panel-title">Answer / submission</div>
+            <span id="qa-answer-model" class="shortcut">manual evidence first</span>
+          </div>
+          <div id="qa-answer-output" class="qa-answer-output">
+            <b>No AI answer requested.</b>
+            <span>Retrieve the event, inspect the localized frames, then answer manually or press <kbd>A</kbd>.</span>
+          </div>
+          <div class="qa-submission-tools">
+            <input id="qa-manual-answer" class="qa-answer-input" placeholder="Answer (manual or AI)…" />
+            <div id="qa-selected-submission" class="qa-selected-submission">Select a frame to build &lt;video_id, frame_id, answer&gt;.</div>
+            <button id="qa-copy-submission" class="btn secondary small" disabled>Copy <kbd>C</kbd></button>
+            <button id="qa-queue-submission" class="btn primary small" disabled>Queue ＋</button>
+            <button id="qa-copy-queue" class="btn secondary small" disabled>Copy queue</button>
+            <span id="qa-queue-count" class="count">0</span>
+          </div>
+          <div id="qa-queue" class="qa-submission-queue"></div>
+        </section>
+
+        <section class="kis-results-panel qa-visual-panel">
+          <div class="panel-head kis-vbs-panel-head">
+            <div class="panel-title">Localized visual evidence</div><span id="qa-count" class="count">0</span>
+            <div class="panel-spacer"></div><span class="shortcut">ranked for the QUESTION inside candidate EVENT videos · double-click = full frame</span>
+          </div>
+          <div id="qa-results" class="kis-results-grid kis-vbs-grid qa-results-grid"></div>
+          <div id="qa-loading" class="kis-loading hidden"><div class="kis-searching-box"><span class="kis-spinner"></span><b id="qa-loading-text">Retrieving evidence…</b></div></div>
+        </section>
+      </section>
+
+      <aside class="qa-evidence-column">
+        <div class="panel-head kis-vbs-panel-head">
+          <div class="panel-title">OCR / ASR evidence</div><span id="qa-text-count" class="count">0</span>
+        </div>
+        <div class="qa-evidence-hint">Candidate-video hits are ranked first so unrelated global transcripts do not dominate.</div>
+        <div id="qa-text-evidence" class="qa-text-evidence"><div class="empty"><b>No text evidence yet</b>ASR/OCR matches appear here after retrieval.</div></div>
+      </aside>
+    </main>
+  </div>
+
+  <div id="qa-image-modal" class="kis-modal kis-image-modal hidden" role="dialog" aria-modal="true">
+    <div class="kis-image-viewer-card">
+      <div class="kis-modal-head kis-image-viewer-head">
+        <strong id="qa-image-title">Keyframe</strong><span id="qa-image-meta" class="shortcut"></span>
+        <div class="kis-image-tools">
+          <button id="qa-image-prev" class="kis-icon-action">‹</button><button id="qa-image-next" class="kis-icon-action">›</button>
+          <button id="qa-image-minus" class="kis-icon-action">−</button><button id="qa-image-reset" class="kis-icon-action">100%</button><button id="qa-image-plus" class="kis-icon-action">＋</button>
+          <button id="qa-image-close" class="kis-icon-action">×</button>
+        </div>
+      </div>
+      <div id="qa-image-stage" class="kis-image-stage"><img id="qa-image-full" draggable="false" alt="Full keyframe" /></div>
+      <div class="kis-image-footer"><span>Wheel = zoom · drag = pan · ←/→ = previous/next localized evidence · Esc = close</span></div>
+    </div>
+  </div>
+
+  <div id="qa-toast" class="kis-toast hidden"></div>
+  <script src="/assets/qa.js"></script>
+</body>
+</html>

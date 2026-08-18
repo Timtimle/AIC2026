@@ -12,6 +12,8 @@ class TrakeEvent:
     focus: str
     modalities: list[str] = field(default_factory=lambda: ["visual"])
     objects: list[dict[str, Any]] = field(default_factory=list)
+    ocr_text: str = ""
+    asr_text: str = ""
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)

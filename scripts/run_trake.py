@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import argparse
 import sys
 from pathlib import Path
 
@@ -15,8 +16,15 @@ if str(ROOT) not in sys.path:
 from src.tasks.trake import TrakePipeline
 
 
+def parse_args() -> argparse.Namespace:
+    p = argparse.ArgumentParser(description="Run TRAKE with fast core-only or deep VLM verification")
+    p.add_argument("--mode", choices=("fast", "deep"), default="fast")
+    return p.parse_args()
+
+
 def main() -> None:
-    print("[TRAKE] Modular core v2 - GPT-5.6 Sol decomposer")
+    args = parse_args()
+    print(f"[TRAKE] optimized multimodal | mode={args.mode} | FAST skips VLM, DEEP verifies Top-N")
     pipeline = TrakePipeline()
 
     while True:
@@ -25,7 +33,7 @@ def main() -> None:
             break
 
         try:
-            payload = pipeline.run(query)
+            payload = pipeline.run(query, mode=args.mode)
             pipeline.print_summary(payload)
             output_path = pipeline.save(payload)
             print("\nSaved:", output_path)

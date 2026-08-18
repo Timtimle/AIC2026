@@ -1,0 +1,87 @@
+{
+  "name": "AIC2026 FINAL v2 QA+TRAKE patch",
+  "base": "AIC2026_OPTIMIZED_SOURCE_v1",
+  "changed_files": 16,
+  "files": [
+    {
+      "path": "AIC2026_FINAL_MASTER_PROMPT_v2.txt",
+      "bytes": 4498,
+      "sha256": "9f83f37eccbcc59165f2e6eae06718237241e38f7a37b60ae14d3bb2c702a14a"
+    },
+    {
+      "path": "FINAL_V2_CHANGELOG.md",
+      "bytes": 2173,
+      "sha256": "feb897b928abece46bc0ecd7b1f3570e9a0b1f5ea6777cb0f0dc51799a263a15"
+    },
+    {
+      "path": "FINAL_V2_REPORT.md",
+      "bytes": 2699,
+      "sha256": "18914fd259cc51530e7eddcf9bdff9ae81b043efb87dd42b85786e05a3bbdd55"
+    },
+    {
+      "path": "INSTALL_FINAL_V2.txt",
+      "bytes": 1598,
+      "sha256": "d335d2ad316517e3cf4ad5985788a66ed7d611d1c29f185c0bbf497f3d27b60c"
+    },
+    {
+      "path": "src/api/server.py",
+      "bytes": 38214,
+      "sha256": "1e9920bde14f7d1ce62a0a52ca9ba55d584e4ee180c604b1504bed472e52c9a2"
+    },
+    {
+      "path": "src/tasks/qa/pipeline.py",
+      "bytes": 27277,
+      "sha256": "23c5ac797a32058aa09afd4dfd86f8221121e384aaeddf96127b56746c9ac94b"
+    },
+    {
+      "path": "src/tasks/trake/config.py",
+      "bytes": 6167,
+      "sha256": "ece2d8783446c3282abd8ce95abc755a824f23c3355a78d41e40a7d955f5d0b7"
+    },
+    {
+      "path": "src/tasks/trake/dante.py",
+      "bytes": 7206,
+      "sha256": "c3dab8e8bd8786f81ad1e6340cbbb28c6b2756bb2ef05e38a1d55771672fef8d"
+    },
+    {
+      "path": "src/tasks/trake/pipeline.py",
+      "bytes": 20904,
+      "sha256": "8903ded0e18b6c70e18f20c28e905720db2ddbc80f1c8055e47710a196267a12"
+    },
+    {
+      "path": "tests/test_dante.py",
+      "bytes": 2111,
+      "sha256": "2229a898c7ba428c5cca60ea87c984f86ee2263347e26f1e0ba6765d5047efc7"
+    },
+    {
+      "path": "tests/test_qa_pipeline.py",
+      "bytes": 4829,
+      "sha256": "e54262b9a3be3a2080b9ed88caab60eb022782f97c56ec14840a742ecbcb7ee4"
+    },
+    {
+      "path": "tests/test_ui_inspection_contract.py",
+      "bytes": 2315,
+      "sha256": "9ef6bdc300305e9ebafaeb1dc305b1c4236d4c691005a5c5ad16c176a4e29f1b"
+    },
+    {
+      "path": "ui/app.js",
+      "bytes": 26518,
+      "sha256": "52d320e99a115eb141c9f6ed0e03739505b19c546ef4bd1618fe4a2460ca3f0a"
+    },
+    {
+      "path": "ui/qa.html",
+      "bytes": 6579,
+      "sha256": "20cdd473f5095b27340415dd66ce3c659333528797f2706e58afeac46f37f07d"
+    },
+    {
+      "path": "ui/qa.js",
+      "bytes": 14343,
+      "sha256": "04c36d295ab4cde83c66bb18d7b0bc86f8058407447db40fa603354aa80d35aa"
+    },
+    {
+      "path": "ui/styles.css",
+      "bytes": 43392,
+      "sha256": "5063b17a82c8e498fd54b44009f204d00c5e54fb51aca3694724170f948c8278"
+    }
+  ]
+}

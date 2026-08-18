@@ -1,0 +1,51 @@
+AIC2026 FINAL v2 — INSTALL OVER OPTIMIZED v1
+
+Target:
+E:\Projects\AIC2026\AIC2026
+
+1) Stop the running UI with Ctrl+C.
+
+2) BACK UP the current source folder (recommended).
+
+3) Extract AIC2026_FINAL_QA_TRAKE_PATCH_v2.zip directly over:
+   E:\Projects\AIC2026\AIC2026
+   Allow overwrite of source/UI files.
+
+4) This patch does NOT contain or replace large data.
+   Keep these files where they already are:
+   data\asr\asr.jsonl
+   data\pecore\pecore_features.npy
+   data\pecore\pecore_metadata.jsonl
+
+5) Start UI:
+   cd /d E:\Projects\AIC2026\AIC2026
+   python scripts\run_ui.py
+
+Pages:
+   TRAKE  http://127.0.0.1:8000/
+   KIS    http://127.0.0.1:8000/kis
+   Q&A    http://127.0.0.1:8000/qa
+
+Q&A TEST FORMAT:
+EVENT:
+A chef prepares salmon, coats it, fries it, and later assembles a sandwich.
+
+QUESTION:
+What happens to the salmon after it is fried?
+
+Do NOT put only the generic question into EVENT. The official AIC2026 Q&A task supplies an event description plus a question, and FINAL v2 uses them for two different stages.
+
+TRAKE TEST:
+A chef slices salmon. Then the salmon is coated. Then the salmon is fried. Finally, the fried salmon is used to assemble a sandwich or burger.
+
+Expected UI behavior:
+- Selected event keyframes no longer need to be artificially close in time.
+- Inspector shows several semantic peaks for each event.
+- Click an ALT peak to replace that event frame without a new search.
+- Double-click it to inspect full resolution.
+
+Optional verification (if pytest is installed):
+   set PYTHONPATH=.
+   pytest -q
+
+Expected FINAL-v2 source test count at build time: 43 passed.

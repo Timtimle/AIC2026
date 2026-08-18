@@ -1,0 +1,3 @@
+# Install a PaddlePaddle inference engine compatible with your CPU/GPU first.
+# Then install the OCR pipeline itself:
+paddleocr>=3.7,<4

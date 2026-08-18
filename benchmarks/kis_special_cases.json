@@ -1,0 +1,67 @@
+{
+  "notes": [
+    "Small regression set; no AIC dataset is bundled.",
+    "Default checker mode is English and makes zero OpenAI translation calls.",
+    "Use --mode paired only when checking Vietnamese translation quality.",
+    "L23_V013 is intentionally ambiguous/stress-only."
+  ],
+  "cases": [
+    {
+      "id": "normal_cut_stalks",
+      "category": "normal_action",
+      "gt_video_id": "L29_V014",
+      "query_en": "A person cuts long green plant stalks into short pieces by hand.",
+      "query_vi": "Một người đang cắt những thân cây xanh dài thành các đoạn ngắn bằng tay."
+    },
+    {
+      "id": "action_weaving",
+      "category": "action",
+      "gt_video_id": "L29_V014",
+      "query_en": "A person weaves thin plant strips into a large basket-like object.",
+      "query_vi": "Một người đang đan các dải vật liệu thực vật mỏng thành một vật lớn giống chiếc giỏ."
+    },
+    {
+      "id": "fine_action_salmon_slice",
+      "category": "fine_action",
+      "gt_video_id": "L26_V406",
+      "query_en": "A chef slices a piece of salmon on a cutting board.",
+      "query_vi": "Một đầu bếp đang cắt một miếng cá hồi trên thớt."
+    },
+    {
+      "id": "similar_action_salmon_pan",
+      "category": "similar_action",
+      "gt_video_id": "L26_V406",
+      "query_en": "A piece of salmon is being cooked in a frying pan.",
+      "query_vi": "Một miếng cá hồi đang được chiên trong chảo."
+    },
+    {
+      "id": "fine_detail_motorcycle",
+      "category": "fine_detail",
+      "gt_video_id": "L21_V030",
+      "query_en": "A damaged motorcycle is lying on the road with debris scattered nearby.",
+      "query_vi": "Một chiếc xe máy bị hư hỏng nằm trên mặt đường, xung quanh có nhiều mảnh vỡ."
+    },
+    {
+      "id": "indoor_people_table",
+      "category": "people_scene",
+      "gt_video_id": "L21_V030",
+      "query_en": "Police officers sit around a table speaking with civilians indoors.",
+      "query_vi": "Các cán bộ công an đang ngồi quanh một chiếc bàn và nói chuyện với người dân trong phòng."
+    },
+    {
+      "id": "large_formal_meeting",
+      "category": "crowd_scene",
+      "gt_video_id": "L21_V030",
+      "query_en": "A large formal meeting is taking place in a hall with many people seated.",
+      "query_vi": "Một hội nghị lớn đang diễn ra trong hội trường với rất nhiều người ngồi tham dự."
+    },
+    {
+      "id": "ambiguous_cyclists",
+      "category": "ambiguous",
+      "gt_video_id": "L23_V013",
+      "query_en": "A large group of cyclists rides together on a wide city road.",
+      "query_vi": "Một đoàn đông người đi xe đạp đang di chuyển cùng nhau trên một con đường rộng trong thành phố.",
+      "expected_ambiguous": true
+    }
+  ]
+}

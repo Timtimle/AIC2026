@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>AIC2026 KIS</title>
+  <link rel="stylesheet" href="/assets/styles.css?v=kis-ui-v9-20260818" />
+</head>
+<body class="kis-body">
+  <div id="kis-app" class="kis-shell kis-vbs-shell">
+    <header class="kis-topbar kis-vbs-topbar">
+      <div class="kis-brand-block">
+        <div class="brand">AIC2026 <small>KIS</small></div>
+              </div>
+      <nav id="kis-tabs" class="kis-search-tabs" aria-label="Search sessions"></nav>
+      <div class="kis-top-actions">
+        <button id="kis-new-tab" class="kis-icon-action" title="New search (Ctrl+L)">＋</button>
+        <button id="kis-help" class="kis-icon-action" title="Keyboard shortcuts (?)">?</button>
+        <a class="kis-link" href="/qa">Q&amp;A</a>
+        <a class="kis-link" href="/">TRAKE</a>
+        <div id="kis-engine" class="engine"><span class="dot"></span><span>checking</span></div>
+      </div>
+    </header>
+
+    <section class="kis-command-deck">
+      <div class="kis-query-row">
+        <div class="kis-query-wrap">
+          <span class="kis-query-prefix">⌕</span>
+          <input id="kis-query" class="kis-query" autocomplete="off" autofocus
+                 placeholder="Nhập mô tả cảnh cần tìm…" />
+          <span id="kis-query-kind" class="kis-query-kind">AUTO</span>
+        </div>
+        <select id="kis-mode" class="kis-compact-select" title="Retrieval strategy">
+          <option value="auto" selected>AUTO</option>
+          <option value="fast">FAST · SigLIP</option>
+          <option value="dual">DUAL · SigLIP+PE</option>
+          <option value="pe">PE rescue</option>
+        </select>
+        <select id="kis-limit" class="kis-compact-select" title="Returned frames">
+          <option>20</option><option>30</option><option selected>50</option><option>100</option>
+        </select>
+        <button id="kis-search" class="btn primary kis-search-btn">Search <kbd>Enter</kbd></button>
+        <button id="kis-clear" class="btn secondary">Clear</button>
+      </div>
+
+      <div class="kis-control-row">
+        <div id="kis-route-chips" class="kis-route-chips"></div>
+        <div class="kis-control-spacer"></div>
+        <label class="kis-toggle" title="Show only the highest-ranked frame from each video">
+          <input id="kis-unique-video" type="checkbox" />
+          <span>1 / video</span>
+        </label>
+        <label class="kis-toggle" title="Hide results with no validated original frame mapping">
+          <input id="kis-mapped-only" type="checkbox" checked />
+          <span>mapped</span>
+        </label>
+        <div class="kis-density" title="Result density">
+          <button id="kis-density-less" class="kis-mini-btn" aria-label="Larger cards">−</button>
+          <span id="kis-density-label">6 cols</span>
+          <button id="kis-density-more" class="kis-mini-btn" aria-label="Smaller cards">＋</button>
+        </div>
+      </div>
+
+      <div class="kis-query-meta-row">
+        <div id="kis-rewrite" class="kis-rewrite" aria-hidden="true"></div>
+        <div id="kis-timing" class="kis-timing-line"></div>
+        <div id="kis-status" class="kis-status"></div>
+      </div>
+    </section>
+
+    <main class="kis-workspace kis-vbs-workspace">
+      <section class="kis-results-panel kis-vbs-results">
+        <div class="panel-head kis-vbs-panel-head">
+          <div class="panel-title">Results</div>
+          <span id="kis-count" class="count">0</span>
+          <span id="kis-visible-count" class="kis-visible-count"></span>
+          <div id="kis-modality-filters" class="kis-modality-filters"></div>
+          <div class="panel-spacer"></div>
+          <button id="kis-scroll-top" class="kis-mini-btn" title="Jump to rank 1">Top</button>
+        </div>
+        <div id="kis-results" class="kis-results-grid kis-vbs-grid"></div>
+        <div id="kis-loading" class="kis-loading hidden">
+          <div class="kis-searching-box"><span class="kis-spinner"></span><b>Searching…</b><small id="kis-loading-stage">queued</small></div>
+        </div>
+      </section>
+
+      <aside class="kis-inspector kis-vbs-inspector">
+        <div class="kis-inspector-tabs">
+          <button class="kis-inspector-tab active" data-pane="inspect">Inspect</button>
+          <button class="kis-inspector-tab" data-pane="shortlist">Shortlist <span id="kis-pin-count">0</span></button>
+        </div>
+
+        <div id="kis-pane-inspect" class="kis-inspector-pane active">
+          <div id="kis-empty" class="empty kis-vbs-empty"><b>No result selected</b>Select a ranked frame. Temporal neighbors load automatically.</div>
+          <div id="kis-detail" class="hidden"></div>
+        </div>
+
+        <div id="kis-pane-shortlist" class="kis-inspector-pane">
+          <div class="kis-shortlist-head">
+            <strong>Candidate tray</strong>
+            <button id="kis-copy-shortlist" class="btn secondary btn.small">Copy all</button>
+            <button id="kis-clear-shortlist" class="btn secondary btn.small">Clear</button>
+          </div>
+          <div id="kis-shortlist" class="kis-shortlist"></div>
+        </div>
+      </aside>
+    </main>
+  </div>
+
+  <div id="kis-image-modal" class="kis-modal kis-image-modal hidden" role="dialog" aria-modal="true" aria-label="Full keyframe viewer">
+    <div class="kis-image-viewer-card">
+      <div class="kis-modal-head kis-image-viewer-head">
+        <strong id="kis-image-title">Keyframe</strong>
+        <span id="kis-image-meta" class="shortcut"></span>
+        <div class="kis-image-tools">
+          <button id="kis-image-prev" class="kis-icon-action" title="Previous result (←)">‹</button>
+          <button id="kis-image-next" class="kis-icon-action" title="Next result (→)">›</button>
+          <button id="kis-image-minus" class="kis-icon-action" title="Zoom out">−</button>
+          <button id="kis-image-reset" class="kis-icon-action" title="Reset zoom">1:1</button>
+          <button id="kis-image-plus" class="kis-icon-action" title="Zoom in">＋</button>
+          <button id="kis-image-close" class="kis-icon-action" title="Close (Esc)">×</button>
+        </div>
+      </div>
+      <div id="kis-image-stage" class="kis-image-stage">
+        <img id="kis-image-full" draggable="false" alt="Full keyframe" />
+      </div>
+      <div class="kis-image-footer">
+        <span>Wheel = zoom · drag = pan · ←/→ = previous/next result · S = similarity</span>
+        <button id="kis-image-similar" class="btn primary btn.small">Find similar <kbd>S</kbd></button>
+      </div>
+    </div>
+  </div>
+
+  <div id="kis-video-modal" class="kis-modal hidden" role="dialog" aria-modal="true" aria-label="Video preview">
+    <div class="kis-modal-card kis-video-modal-card">
+      <div class="kis-modal-head">
+        <strong id="kis-video-title">Video</strong>
+        <span id="kis-video-time" class="shortcut"></span>
+        <button id="kis-video-close" class="kis-icon-action">×</button>
+      </div>
+      <video id="kis-video-player" controls preload="metadata"></video>
+    </div>
+  </div>
+
+  <div id="kis-help-modal" class="kis-modal hidden" role="dialog" aria-modal="true" aria-label="Keyboard shortcuts">
+    <div class="kis-modal-card kis-help-card">
+      <div class="kis-modal-head"><strong>Competition shortcuts</strong><button id="kis-help-close" class="kis-icon-action">×</button></div>
+      <div class="kis-shortcut-grid">
+        <kbd>/</kbd><span>Focus query</span>
+        <kbd>Enter</kbd><span>Search</span>
+        <kbd>J / ↓</kbd><span>Next result</span>
+        <kbd>K / ↑</kbd><span>Previous result</span>
+        <kbd>C</kbd><span>Copy selected <code>video_id,frame_id</code></span>
+        <kbd>P</kbd><span>Pin / unpin selected</span>
+        <kbd>V</kbd><span>Open video near selected timestamp</span>
+        <kbd>S</kbd><span>Image-to-image similarity from selected frame</span>
+        <kbd>Double click</kbd><span>Open original/highest-resolution keyframe</span>
+        <kbd>U</kbd><span>Toggle one result per video</span>
+        <kbd>[ / ]</kbd><span>Change grid density</span>
+        <kbd>Esc</kbd><span>Close overlay / return to query</span>
+      </div>
+    </div>
+  </div>
+
+  <div id="kis-toast" class="kis-toast hidden"></div>
+  <script src="/assets/kis.js?v=kis-ui-v9-20260818"></script>
+</body>
+</html>

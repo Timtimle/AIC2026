@@ -21,27 +21,13 @@ def _video_id(row: dict[str, Any]) -> str:
 
 
 def _score_full_query(retrieval: Any, query: str) -> np.ndarray:
-    siglip = retrieval.siglip
-    features = siglip.features
-
-    q = np.asarray(siglip.encode_texts([query]), dtype=np.float32)
-    if q.ndim == 2:
-        if q.shape[0] != 1:
-            raise RuntimeError(f"Expected one text vector, got shape={q.shape}")
-        q = q[0]
-    elif q.ndim != 1:
-        raise RuntimeError(f"Unexpected text vector shape={q.shape}")
-
-    n = int(features.shape[0])
-    scores = np.empty(n, dtype=np.float32)
-    chunk_size = int(getattr(retrieval.config, "chunk_size", 8192) or 8192)
-
-    for start in range(0, n, chunk_size):
-        end = min(start + chunk_size, n)
-        block = np.asarray(features[start:end], dtype=np.float32)
-        scores[start:end] = block @ q
-
-    return scores
+    # Reuse the persistent exact search bank. The old rescue path bypassed the
+    # optimized backend and repeated the full fp16->fp32 corpus cast once more
+    # per TRAKE query.
+    scores = retrieval.siglip.score_texts([query])
+    if scores.ndim != 2 or scores.shape[0] != 1:
+        raise RuntimeError(f"Unexpected full-query score shape={scores.shape}")
+    return np.asarray(scores[0], dtype=np.float32)
 
 
 def _top_unique_videos(
@@ -50,18 +36,36 @@ def _top_unique_videos(
     top_k: int,
 ) -> list[dict[str, Any]]:
     metadata = retrieval.siglip.metadata
-    order = np.argsort(scores)[::-1]
+    n = len(scores)
+    # We need only top unique *videos*, not a complete 177k-frame ordering.
+    # Start with a generous frame pool and expand only if near-duplicates from
+    # the same videos prevent us from collecting enough unique candidates.
+    pool = min(n, max(2000, int(top_k) * 32))
+    order = None
+    while True:
+        order = retrieval.siglip.search_matrix.top_indices(scores, pool)
+        unique_count = 0
+        seen_probe: set[str] = set()
+        for raw_index in order:
+            video_id = _video_id(metadata[int(raw_index)])
+            if video_id and video_id not in seen_probe:
+                seen_probe.add(video_id)
+                unique_count += 1
+                if unique_count >= top_k:
+                    break
+        if unique_count >= top_k or pool >= n:
+            break
+        pool = min(n, pool * 2)
 
+    assert order is not None
     seen: set[str] = set()
     output: list[dict[str, Any]] = []
-
     for frame_rank0, raw_index in enumerate(order):
         index = int(raw_index)
         row = metadata[index]
         video_id = _video_id(row)
         if not video_id or video_id in seen:
             continue
-
         seen.add(video_id)
         output.append(
             {
@@ -78,10 +82,8 @@ def _top_unique_videos(
                 ),
             }
         )
-
         if len(output) >= top_k:
             break
-
     return output
 
 

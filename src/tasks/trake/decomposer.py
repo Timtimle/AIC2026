@@ -101,6 +101,8 @@ _TRAKE_JSON_SCHEMA: dict[str, Any] = {
                             "enum": ["visual", "object", "ocr", "asr"],
                         },
                     },
+                    "ocr_text": {"type": "string"},
+                    "asr_text": {"type": "string"},
                     "objects": {
                         "type": "array",
                         "items": {
@@ -118,7 +120,7 @@ _TRAKE_JSON_SCHEMA: dict[str, Any] = {
                         },
                     },
                 },
-                "required": ["anchor", "visual", "focus", "modalities", "objects"],
+                "required": ["anchor", "visual", "focus", "modalities", "ocr_text", "asr_text", "objects"],
             },
         },
     },
@@ -160,6 +162,11 @@ class TrakeDecomposer:
             "- modalities: choose from visual, object, ocr, asr. Use ocr only for explicitly important visible "
             "written text, asr only for explicitly important spoken/audio content, and object for concrete "
             "detectable objects or explicit counts. visual is normally included for visible events.\n"
+            "- ocr_text: if OCR is important, preserve the literal visible wording from the SOURCE query in its "
+            "original language/script when explicitly given; otherwise use an empty string. Never translate or "
+            "invent visible text.\n"
+            "- asr_text: if spoken/audio wording is explicitly important, preserve the literal source wording in "
+            "its original language when given; otherwise use an empty string. Never invent speech.\n"
             "- objects: detector-style physical object constraints only. Use generic physical categories; "
             "do not encode color, gender, clothing, action, scene, or relation as an object label. Count is "
             "an integer only when explicitly stated; otherwise null with count_mode=presence."
@@ -269,6 +276,8 @@ class TrakeDecomposer:
                     focus=focus,
                     modalities=_normalize_modalities(raw.get("modalities")),
                     objects=_normalize_object_constraints(raw.get("objects")),
+                    ocr_text=_clean_text(raw.get("ocr_text")),
+                    asr_text=_clean_text(raw.get("asr_text")),
                 )
             )
 

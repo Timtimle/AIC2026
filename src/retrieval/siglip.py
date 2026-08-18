@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import gc
 import json
+from collections import OrderedDict
 from typing import Any
 
 import numpy as np
@@ -9,10 +10,19 @@ import open_clip
 import torch
 
 from .config import RetrievalConfig
+from .dense_search import DenseSearchMatrix
 
 
 class SigLIPBackend:
-    """Load the cached image index and provide batched text-to-frame search."""
+    """Cached SigLIP2 image bank + persistent text encoder.
+
+    Performance-critical properties:
+    - the image bank is prepared once by DenseSearchMatrix instead of being
+      converted fp16->fp32 on every query;
+    - the vision tower is removed before the remaining text encoder is moved to
+      CUDA, avoiding a needless full-model VRAM transfer;
+    - normalized text embeddings are cached with a bounded LRU.
+    """
 
     def __init__(self, config: RetrievalConfig):
         self.config = config
@@ -20,8 +30,27 @@ class SigLIPBackend:
         self.metadata: list[dict[str, Any]]
         self.model = None
         self.tokenizer = None
+        self.device = self._resolve_device(str(self.config.siglip_device))
+        self._text_cache: OrderedDict[str, np.ndarray] = OrderedDict()
+        self._text_cache_max = 512
         self._load_index()
+        self.search_matrix = DenseSearchMatrix(
+            self.features,
+            backend=self.config.siglip_search_backend,
+            chunk_size=self.config.chunk_size,
+            name="siglip2",
+        )
         self._load_text_encoder()
+
+    @staticmethod
+    def _resolve_device(value: str) -> str:
+        value = str(value or "auto").strip().lower()
+        if value == "auto":
+            return "cuda" if torch.cuda.is_available() else "cpu"
+        if value.startswith("cuda") and not torch.cuda.is_available():
+            print("[SigLIP2] CUDA requested but unavailable; falling back to CPU")
+            return "cpu"
+        return value
 
     def _load_index(self) -> None:
         features_path = self.config.siglip_features_path
@@ -48,18 +77,62 @@ class SigLIPBackend:
 
     def _load_text_encoder(self) -> None:
         print("\nLoading SigLIP2 text encoder...")
+        # Load on CPU first so the vision tower can be discarded BEFORE any
+        # CUDA transfer. The old code loaded the complete vision+text model on
+        # CUDA then set model.visual=None, causing avoidable transient VRAM use.
         model, _, _ = open_clip.create_model_and_transforms(
             self.config.siglip_model_id,
-            device=self.config.siglip_device,
-            precision="fp16",
+            device="cpu",
+            precision="fp32",
         )
         self.tokenizer = open_clip.get_tokenizer(self.config.siglip_model_id)
-
         if hasattr(model, "visual"):
             model.visual = None
-        self.model = model.float().eval()
+
+        try:
+            if self.device.startswith("cuda"):
+                model = model.half().to(self.device)
+            else:
+                model = model.float().to(self.device)
+        except RuntimeError as exc:
+            if self.device.startswith("cuda"):
+                print(f"[SigLIP2] CUDA text encoder failed ({exc}); using CPU")
+                self.device = "cpu"
+                try:
+                    torch.cuda.empty_cache()
+                except Exception:
+                    pass
+                model = model.float().to("cpu")
+            else:
+                raise
+
+        self.model = model.eval()
         gc.collect()
-        print("SigLIP2 text encoder ready")
+        print(
+            "SigLIP2 text encoder ready | device=",
+            self.device,
+            "| search=",
+            self.search_matrix.status.to_dict(),
+        )
+
+    @staticmethod
+    def _cache_key(text: str) -> str:
+        return " ".join(str(text or "").strip().split())
+
+    def _cache_get(self, text: str) -> np.ndarray | None:
+        key = self._cache_key(text)
+        value = self._text_cache.get(key)
+        if value is None:
+            return None
+        self._text_cache.move_to_end(key)
+        return value.copy()
+
+    def _cache_put(self, text: str, vector: np.ndarray) -> None:
+        key = self._cache_key(text)
+        self._text_cache[key] = np.asarray(vector, dtype=np.float32).copy()
+        self._text_cache.move_to_end(key)
+        while len(self._text_cache) > self._text_cache_max:
+            self._text_cache.popitem(last=False)
 
     def encode_texts(self, queries: list[str]) -> np.ndarray:
         if not queries:
@@ -67,32 +140,49 @@ class SigLIPBackend:
         assert self.model is not None
         assert self.tokenizer is not None
 
-        tokens = self.tokenizer(queries)
-        if isinstance(tokens, dict):
-            tokens = {
-                key: value.to(self.config.siglip_device)
-                for key, value in tokens.items()
-            }
-        else:
-            tokens = tokens.to(self.config.siglip_device)
-
-        with torch.inference_mode():
-            if isinstance(tokens, dict):
-                try:
-                    text_features = self.model.encode_text(**tokens, normalize=True)
-                except TypeError:
-                    text_features = self.model.encode_text(tokens, normalize=True)
+        output: list[np.ndarray | None] = [None] * len(queries)
+        missing_texts: list[str] = []
+        missing_positions: list[int] = []
+        for i, query in enumerate(queries):
+            cached = self._cache_get(query)
+            if cached is not None:
+                output[i] = cached
             else:
-                text_features = self.model.encode_text(tokens, normalize=True)
+                missing_texts.append(query)
+                missing_positions.append(i)
 
-        vectors = text_features.float().cpu().numpy().astype(np.float32)
-        if vectors.ndim != 2:
-            raise RuntimeError(f"Invalid text embedding shape: {vectors.shape}")
-        if vectors.shape[1] != self.features.shape[1]:
-            raise RuntimeError(
-                f"Query dim {vectors.shape[1]} != index dim {self.features.shape[1]}"
-            )
-        return vectors
+        if missing_texts:
+            tokens = self.tokenizer(missing_texts)
+            if isinstance(tokens, dict):
+                tokens = {key: value.to(self.device) for key, value in tokens.items()}
+            else:
+                tokens = tokens.to(self.device)
+
+            with torch.inference_mode():
+                if isinstance(tokens, dict):
+                    try:
+                        text_features = self.model.encode_text(**tokens, normalize=True)
+                    except TypeError:
+                        text_features = self.model.encode_text(tokens, normalize=True)
+                else:
+                    text_features = self.model.encode_text(tokens, normalize=True)
+
+            vectors = text_features.float().cpu().numpy().astype(np.float32, copy=False)
+            if vectors.ndim != 2:
+                raise RuntimeError(f"Invalid text embedding shape: {vectors.shape}")
+            if vectors.shape[1] != self.features.shape[1]:
+                raise RuntimeError(
+                    f"Query dim {vectors.shape[1]} != index dim {self.features.shape[1]}"
+                )
+            for pos, query, vec in zip(missing_positions, missing_texts, vectors):
+                output[pos] = vec.copy()
+                self._cache_put(query, vec)
+
+        return np.stack([np.asarray(vec, dtype=np.float32) for vec in output], axis=0)
+
+    def score_texts(self, queries: list[str]) -> np.ndarray:
+        """Return exact normalized-IP scores as shape (queries, frames)."""
+        return self.search_matrix.score(self.encode_texts(queries))
 
     def search_branches(
         self,
@@ -102,57 +192,41 @@ class SigLIPBackend:
         if not branches:
             raise ValueError("branches must not be empty")
 
-        top_k = min(int(top_k), self.features.shape[0])
-        query_vectors = self.encode_texts([branch["query"] for branch in branches])
-        branch_count = len(branches)
-
-        best_scores = np.full((branch_count, top_k), -np.inf, dtype=np.float32)
-        best_indices = np.full((branch_count, top_k), -1, dtype=np.int64)
-
-        for start in range(0, self.features.shape[0], self.config.chunk_size):
-            end = min(start + self.config.chunk_size, self.features.shape[0])
-            block = np.asarray(self.features[start:end], dtype=np.float32)
-            scores_matrix = block @ query_vectors.T
-
-            for branch_index in range(branch_count):
-                scores = scores_matrix[:, branch_index]
-                local_k = min(top_k, scores.shape[0])
-                if local_k == scores.shape[0]:
-                    local_indices = np.arange(scores.shape[0])
-                else:
-                    local_indices = np.argpartition(scores, -local_k)[-local_k:]
-
-                candidate_scores = np.concatenate(
-                    [best_scores[branch_index], scores[local_indices]]
-                )
-                candidate_indices = np.concatenate(
-                    [best_indices[branch_index], local_indices + start]
-                )
-
-                selected_count = min(top_k, candidate_scores.shape[0])
-                if selected_count == candidate_scores.shape[0]:
-                    selected = np.arange(candidate_scores.shape[0])
-                else:
-                    selected = np.argpartition(
-                        candidate_scores, -selected_count
-                    )[-selected_count:]
-
-                best_scores[branch_index] = candidate_scores[selected]
-                best_indices[branch_index] = candidate_indices[selected]
+        query_vectors = self.encode_texts([str(branch["query"]) for branch in branches])
+        indices, values = self.search_matrix.topk(query_vectors, top_k)
 
         results_by_branch: dict[str, list[dict[str, Any]]] = {}
         for branch_index, branch in enumerate(branches):
-            order = np.argsort(best_scores[branch_index])[::-1]
-            branch_results: list[dict[str, Any]] = []
-            for rank_position in order:
-                index = int(best_indices[branch_index, rank_position])
-                if index < 0:
-                    continue
-                record = self.metadata[index].copy()
-                record["index"] = index
-                record["cosine_score"] = float(
-                    best_scores[branch_index, rank_position]
-                )
-                branch_results.append(record)
-            results_by_branch[branch["name"]] = branch_results
+            rows: list[dict[str, Any]] = []
+            for idx_value, score_value in zip(indices[branch_index], values[branch_index]):
+                idx = int(idx_value)
+                record = self.metadata[idx].copy()
+                record["index"] = idx
+                record["cosine_score"] = float(score_value)
+                rows.append(record)
+            results_by_branch[str(branch["name"])] = rows
         return results_by_branch
+
+    def search_by_index(self, row_index: int, top_k: int, *, exclude_self: bool = True) -> list[dict[str, Any]]:
+        """Image-to-image retrieval using the already indexed keyframe vector."""
+        vector = self.search_matrix.vector(int(row_index))
+        extra = 1 if exclude_self else 0
+        indices, values = self.search_matrix.topk(vector, max(1, int(top_k)) + extra)
+        output: list[dict[str, Any]] = []
+        for idx_value, score_value in zip(indices[0], values[0]):
+            idx = int(idx_value)
+            if exclude_self and idx == int(row_index):
+                continue
+            item = dict(self.metadata[idx])
+            item.update(index=idx, cosine_score=float(score_value), image_similarity_score=float(score_value))
+            output.append(item)
+            if len(output) >= int(top_k):
+                break
+        return output
+
+    def status(self) -> dict[str, Any]:
+        return {
+            "device": self.device,
+            "text_cache_entries": len(self._text_cache),
+            "search": self.search_matrix.status.to_dict(),
+        }

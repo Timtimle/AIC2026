@@ -1,0 +1,59 @@
+AIC2026 OPTIMIZED v1 — FIRST RUN
+================================
+
+1) Overlay the PATCH ZIP onto your real project root:
+   E:\Projects\AIC2026\AIC2026
+
+   The patch contains SOURCE ONLY. It does not contain/delete your large data.
+
+2) Confirm these existing raw files are present:
+   data\asr\asr.jsonl
+   data\pecore\pecore_features.npy
+   data\pecore\pecore_metadata.jsonl
+
+3) Open CMD in the project root:
+
+   cd /d E:\Projects\AIC2026\AIC2026
+   pip install -r requirements.txt
+   pip install -r requirements-ui.txt
+   python scripts\prepare_competition_runtime.py
+
+4) If preparation prints "PE query encoder: NOT installed":
+
+   python scripts\install_pecore_runtime.py
+
+5) Run UI:
+
+   python scripts\run_ui.py
+
+6) Open:
+
+   KIS   http://127.0.0.1:8000/kis
+   Q&A   http://127.0.0.1:8000/qa
+   TRAKE http://127.0.0.1:8000/
+
+KIS tactics:
+   FAST = lowest-latency SigLIP2; Vietnamese skips network translation
+   AUTO = SigLIP2 + PE-Core + routed OCR/ASR/Object
+   DUAL = force SigLIP2 + PE-Core
+   PE   = PE-Core-only rescue
+
+UI:
+   single click = select
+   DOUBLE CLICK = open full/highest-available keyframe
+   Esc = close full image
+   S = image similarity from selected/open frame
+   V = video context
+   J/K or arrows = move result selection
+
+Benchmark after preparation:
+
+   python scripts\benchmark_dense_search.py --features data\index_siglip2\features.npy
+   python scripts\benchmark_dense_search.py --features data\index_pe_core\features.npy
+   python scripts\benchmark_kis_latency.py --profile competition --mode fast --repeat 3
+   python scripts\benchmark_kis_latency.py --profile competition --mode auto --repeat 3
+
+IMPORTANT:
+- Do not delete data\asr or data\pecore after preparation; they are your durable raw artifacts.
+- data\index_pe_core, data\index_kis_text and data\index_objects\postings are derived/runtime indexes and can be rebuilt.
+- Caption full-corpus generation is intentionally NOT enabled in this build.

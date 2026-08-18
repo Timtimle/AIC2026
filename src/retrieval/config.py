@@ -12,11 +12,20 @@ class RetrievalConfig:
     project_root: Path | None = None
 
     siglip_model_id: str = "hf-hub:timm/ViT-gopt-16-SigLIP2-384"
-    siglip_device: str = "cpu"
+    # CPU is the safest live default. A capable GPU can opt in with
+    # SIGLIP_DEVICE=cuda without changing source code.
+    siglip_device: str = field(
+        default_factory=lambda: os.getenv("SIGLIP_DEVICE", "auto").strip() or "auto"
+    )
 
     branch_top_k: int = 500
     final_top_k: int = 100
     chunk_size: int = 8192
+    # Exact dense-search backend. auto materializes the fp16 mmap once into
+    # contiguous fp32 RAM when safe, removing the old full-corpus cast on every query.
+    siglip_search_backend: str = field(
+        default_factory=lambda: os.getenv("SIGLIP_SEARCH_BACKEND", "auto").strip().lower() or "auto"
+    )
 
     google_branch_weight: float = 1.00
     qwen_visual_weight: float = 0.45

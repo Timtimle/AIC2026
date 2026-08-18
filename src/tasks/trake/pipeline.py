@@ -21,11 +21,11 @@ from .score_matrix import VideoFrameIndex, slice_video_score_matrix
 from .video_aggregation import aggregate_candidate_videos
 
 
-TRAKE_VERSION = "trake-core-modular-v2-gpt56-2026-08-10"
+TRAKE_VERSION = "trake-final-v2-aic2026-grounded-2026-08-18"
 
 
 class TrakePipeline:
-    """TRAKE v2: GPT-5.6 decomposition -> event retrieval -> video shortlist -> DANTE."""
+    """TRAKE v3: decomposition -> auto multimodal event retrieval -> DANTE -> VLM."""
 
     def __init__(
         self,
@@ -38,7 +38,77 @@ class TrakePipeline:
         self.event_retriever = EventRetriever(self.retrieval, self.config)
         self.video_frames = VideoFrameIndex(self.retrieval.siglip.metadata)
 
-    def run(self, query: str) -> dict[str, Any]:
+    def _semantic_alternatives(
+        self,
+        *,
+        event_index: int,
+        selected_positions: list[int],
+        local_matrix,
+        frame_indices,
+    ) -> list[dict[str, Any]]:
+        """Return order-safe, temporally-diverse semantic peaks for one event.
+
+        AIC2026 TRAKE GT windows are narrow.  Surfacing a handful of semantic
+        peaks lets the operator correct one event without rerunning retrieval,
+        and makes it practical to queue multiple legal Top-k submissions.  The
+        candidate range is bounded by the selected neighboring events so every
+        suggestion preserves strict event order.
+        """
+        import numpy as np
+
+        n_events, n_frames = local_matrix.shape
+        if not (0 <= event_index < n_events) or n_frames <= 0:
+            return []
+
+        chosen = int(selected_positions[event_index])
+        lo = int(selected_positions[event_index - 1]) + 1 if event_index > 0 else 0
+        hi = int(selected_positions[event_index + 1]) - 1 if event_index + 1 < n_events else n_frames - 1
+        lo = max(0, min(lo, n_frames - 1))
+        hi = max(lo, min(hi, n_frames - 1))
+
+        scores = np.asarray(local_matrix[event_index], dtype=np.float64)
+        order = [int(x) for x in np.argsort(scores[lo : hi + 1])[::-1] + lo]
+        # Always expose the current DANTE choice, then add strong temporal peaks.
+        candidates: list[int] = [chosen] if lo <= chosen <= hi else []
+        radius = max(0, int(getattr(self.config, "dante_alt_nms_radius", 2)))
+        limit = max(1, int(getattr(self.config, "dante_alt_top_k", 5)))
+        for pos in order:
+            if pos in candidates:
+                continue
+            if radius and any(abs(pos - prev) <= radius for prev in candidates):
+                continue
+            candidates.append(pos)
+            if len(candidates) >= limit:
+                break
+
+        output: list[dict[str, Any]] = []
+        for pos in candidates[:limit]:
+            global_index = int(frame_indices[pos])
+            row = self.retrieval.siglip.metadata[global_index]
+            event_score = float(local_matrix[event_index, pos])
+            semantic_score = (
+                float(self.event_retriever.last_semantic_scores[event_index, global_index])
+                if self.event_retriever.last_semantic_scores is not None
+                else event_score
+            )
+            output.append(
+                {
+                    "index": global_index,
+                    "keyframe_id": str(row["keyframe_id"]),
+                    "keyframe_path": row.get("keyframe_path"),
+                    "local_position": int(pos),
+                    "event_score": event_score,
+                    "semantic_score": semantic_score,
+                    "multimodal_bonus": event_score - semantic_score,
+                    "is_selected": int(pos) == chosen,
+                }
+            )
+        return output
+
+    def run(self, query: str, *, mode: str = "deep") -> dict[str, Any]:
+        mode = str(mode or "deep").strip().lower()
+        if mode not in {"fast", "deep"}:
+            raise ValueError("TRAKE mode must be fast or deep")
         timing: dict[str, float] = {}
         total_start = time.perf_counter()
 
@@ -107,6 +177,8 @@ class TrakePipeline:
                 local_matrix,
                 positions=positions,
                 penalty_lambda=self.config.dante_lambda,
+                candidate_top_k=self.config.dante_candidate_top_k,
+                nms_radius=self.config.dante_nms_radius,
             )
             if alignment is None:
                 continue
@@ -115,14 +187,31 @@ class TrakePipeline:
             for event_index, local_position in enumerate(alignment["frame_positions"]):
                 global_index = int(frame_indices[local_position])
                 row = self.retrieval.siglip.metadata[global_index]
+                __event_score = float(event_scores[event_index, global_index])
+                __semantic_score = (
+                    float(self.event_retriever.last_semantic_scores[event_index, global_index])
+                    if self.event_retriever.last_semantic_scores is not None
+                    else __event_score
+                )
                 sequence.append(
                     {
                         "event_id": decomposition.events[event_index].event_id,
                         "index": global_index,
                         "keyframe_id": str(row["keyframe_id"]),
                         "keyframe_path": row.get("keyframe_path"),
-                        "semantic_score": float(event_scores[event_index, global_index]),
+                        "semantic_score": __semantic_score,
+                        "event_score": __event_score,
+                        "multimodal_bonus": __event_score - __semantic_score,
+                        "multimodal_evidence": self.event_retriever.multimodal.evidence_for(
+                            event_index, global_index
+                        ),
                         "local_position": int(local_position),
+                        "alternatives": self._semantic_alternatives(
+                            event_index=event_index,
+                            selected_positions=alignment["frame_positions"],
+                            local_matrix=local_matrix,
+                            frame_indices=frame_indices,
+                        ),
                     }
                 )
 
@@ -135,6 +224,12 @@ class TrakePipeline:
                     "candidate_aggregate_score": candidate["aggregate_score"],
                     "dante_score": alignment["score"],
                     "dante_score_mean": alignment["score_mean"],
+                    "alignment_diagnostics": {
+                        "selection_objective_mean": alignment.get("selection_objective_mean"),
+                        "gap_penalty_lambda": alignment.get("gap_penalty_lambda"),
+                        "candidate_top_k": alignment.get("candidate_top_k"),
+                        "nms_radius": alignment.get("nms_radius"),
+                    },
                     "sequence": sequence,
                 }
             )
@@ -165,6 +260,9 @@ class TrakePipeline:
                             "keyframe_id": str(row["keyframe_id"]),
                             "index": int(row["index"]),
                             "score": float(row.get("final_score", row["fusion_score"])),
+                            "semantic_score": float(row.get("semantic_score", row.get("fusion_score", 0.0))),
+                            "multimodal_bonus": float(row.get("multimodal_bonus", 0.0)),
+                            "multimodal_evidence": row.get("multimodal_evidence", {}),
                         }
                         for row in ranking[: self.config.debug_frames_per_event]
                     ],
@@ -174,7 +272,7 @@ class TrakePipeline:
         # TRAKE_VLM_PIPELINE
         __vlm_results = aligned_results
         __vlm_meta = {"elapsed_seconds": 0.0}
-        if getattr(self.config, 'use_vlm_reranker', False):
+        if mode == "deep" and getattr(self.config, 'use_vlm_reranker', False):
             from .vlm_reranker import rerank_dante_results
             __vlm_results, __vlm_meta = rerank_dante_results(
                 query=query,
@@ -185,7 +283,8 @@ class TrakePipeline:
 
         # TRAKE_DANTE_TOP3_SAFETY_V1
         if (
-            getattr(self.config, "use_vlm_reranker", False)
+            mode == "deep"
+            and getattr(self.config, "use_vlm_reranker", False)
             and getattr(self.config, "use_dante_topk_safety", True)
             and __vlm_results
             and aligned_results
@@ -280,6 +379,7 @@ class TrakePipeline:
         return {
             "version": TRAKE_VERSION,
             "query": query,
+            "mode": mode,
             "config": {
                 "event_top_k": self.config.event_top_k,
                 "candidate_video_k": self.config.candidate_video_k,
@@ -287,13 +387,21 @@ class TrakePipeline:
                 "event_visual_boost": self.config.event_visual_boost,
                 "event_focus_boost": self.config.event_focus_boost,
                 "dante_lambda": self.config.dante_lambda,
+                "dante_candidate_top_k": self.config.dante_candidate_top_k,
+                "dante_nms_radius": self.config.dante_nms_radius,
+                "dante_alt_top_k": self.config.dante_alt_top_k,
                 "use_object_shortlist": self.config.use_object_shortlist,
+                "auto_multimodal": self.event_retriever.multimodal.status(),
+                "multimodal_boost_strength": self.config.multimodal_boost_strength,
                 "use_global_siglip_rescue": getattr(self.config, "use_global_siglip_rescue", False),
                 "global_siglip_rescue_k": getattr(self.config, "global_siglip_rescue_k", 30),
                 "siglip_model": self.retrieval.config.siglip_model_id,
+                "siglip_runtime": self.retrieval.siglip.status(),
+                "mode": mode,
             },
             "decomposition": decomposition.to_dict(),
             "event_top_frames": event_debug,
+            "event_multimodal_branches": self.event_retriever.multimodal.last_event_branches,
             "candidate_videos": candidates,
             "global_siglip_rescue": __global_rescue_meta,
             "results": __vlm_results,
@@ -337,8 +445,21 @@ class TrakePipeline:
             print("  visual     :", event["visual"])
             print("  focus      :", event["focus"])
             print("  modalities :", ", ".join(event["modalities"]))
+            if event.get("ocr_text"):
+                print("  ocr_text   :", event["ocr_text"])
+            if event.get("asr_text"):
+                print("  asr_text   :", event["asr_text"])
             if event["objects"]:
                 print("  objects    :", json.dumps(event["objects"], ensure_ascii=False))
+
+        __mm = payload.get("config", {}).get("auto_multimodal", {})
+        if __mm:
+            print("\n=== AUTO MULTIMODAL ===")
+            print(
+                "OCR={ocr} OBJECT={object} ASR={asr} CAPTION={caption} PE={pe_core}".format(
+                    **__mm
+                )
+            )
 
         print("\n=== TRAKE FINAL TOP VIDEOS ===")
         for rank, result in enumerate(payload["results"], start=1):
@@ -361,7 +482,9 @@ class TrakePipeline:
             for event, frame in zip(events, result["sequence"]):
                 print(
                     f"    {event['event_id']} -> KF {frame['keyframe_id']} "
-                    f"(score={frame['semantic_score']:.4f}, "
+                    f"(event={float(frame.get('event_score', frame['semantic_score'])):.4f}, "
+                    f"sem={frame['semantic_score']:.4f}, "
+                    f"mm={float(frame.get('multimodal_bonus', 0.0)):+.4f}, "
                     f"pos={frame['local_position']})"
                 )
 

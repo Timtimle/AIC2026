@@ -1,0 +1,61 @@
+AIC2026 FINAL CONSOLIDATION PROMPT v9 — 2026-08-18
+
+Goal: produce one canonical, stable project state from FINAL_SOURCE_v2 plus the accepted later UI fixes, while explicitly excluding rejected experiments.
+
+SOURCE OF TRUTH / MERGE ORDER
+1. Base: AIC2026_FINAL_SOURCE_v2.
+2. Keep FINAL v2 Q&A backend/UI behavior and TRAKE backend scoring/alignment behavior.
+3. Overlay TRAKE semantic-peak UI v5 (browser-tested exact single-click selection + exact double-click image opening).
+4. Overlay KIS image-first UI v8, then perform a final simplification/QA pass.
+5. DO NOT include the rejected v7 unquoted-name special-case routing.
+6. DO NOT add GPT query rewriting. User chose manual rewriting for hard queries to avoid unnecessary latency/API dependency.
+
+KIS FINAL UI CONTRACT
+- Image-first and minimal.
+- Remove decorative slogans/subtitles such as "operator-first retrieval · frame-safe submission".
+- No card should become a thin cropped strip when 50/100 results are shown.
+- Every result card must preserve the whole keyframe: object-fit: contain, fixed visual aspect ratio, scrolling instead of vertical compression.
+- Grid metadata must be minimal: rank, video_id, frame_id, optional compact score/pin only.
+- Hide verbose evidence/footer text inside result cards. Detailed evidence stays in inspector.
+- Single click selects a result.
+- Double click opens the exact full/highest-resolution keyframe without a new search.
+- Keep query box, mode, result count, one-per-video, mapped-only, density, latency, Q&A/TRAKE navigation.
+- Do not remove useful competition controls merely for aesthetics.
+- Inspector selected image and temporal-neighbor images must use contain rather than crop.
+- 100 results must scroll naturally.
+- Cache-bust KIS CSS/JS so browser cannot silently reuse stale UI.
+
+TRAKE FINAL UI CONTRACT
+- Preserve v5 stable semantic-peak controller.
+- Single click a semantic peak = select that exact peak, visible selected state, update event preview/submission frame.
+- Double click a semantic peak = open that exact peak image, never the previously selected image.
+- Do not reintroduce DOM rerender race behavior from v3/v4.
+
+Q&A FINAL CONTRACT
+- Preserve FINAL v2 event-description + question separation.
+- Preserve evidence-first retrieval/localization.
+- Preserve independently scrollable evidence layout.
+- Do not regress to generic question-only full-corpus retrieval.
+
+RETRIEVAL / BACKEND CONTRACT
+- Preserve FINAL v2 ASR + PE-Core integration and optimized persistent indexes.
+- Preserve DANTE gap-penalty correction from FINAL v2.
+- Do not regenerate ASR/PE-Core/SigLIP/OCR/object data.
+- Do not add query-specific hacks for one person's name or one test case.
+- Do not add GPT rewrite/router in this consolidation.
+
+QA REQUIRED BEFORE RELEASE
+- pytest all tests.
+- Python compileall on src and scripts.
+- node --check on ui/app.js, ui/kis.js, ui/qa.js.
+- Static contract checks:
+  * no operator-first/frame-safe slogan in visible KIS HTML
+  * KIS result thumbnails use object-fit: contain
+  * result cards are image-first and do not render evidence/footer chrome
+  * double-click still calls openImageViewer
+  * accepted TRAKE v5 UI build marker/controller remains present
+  * rejected v7 name-routing code is absent / canonical v2 routing restored
+- Package one overlay patch and one clean full-source ZIP.
+- Include SHA-256 manifest.
+
+Do not claim real Recall/latency improvements unless measured on the user's local 177,321-frame dataset.

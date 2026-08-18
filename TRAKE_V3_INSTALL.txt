@@ -1,0 +1,23 @@
+AIC2026 TRAKE v3 AUTO MULTIMODAL PATCH
+======================================
+
+Merge this ZIP directly into the AIC2026 project root and Replace files.
+It does NOT contain or replace data/indexes.
+
+Check available offline modalities:
+  python scripts\check_trake_multimodal.py
+
+Normal live run:
+  python scripts\run_trake.py
+
+AUTO behavior:
+- SigLIP2 always on
+- OCR auto per event when decomposer marks visible text
+- Object/count auto per event using existing data/index_objects
+- ASR auto if the shared text index contains ASR records
+- Caption low-weight rescue if the text index contains caption records
+- PE-Core low-weight second visual backbone if a complete PE index exists
+- DANTE uses the multimodal-augmented event matrix
+- VLM rerank / DANTE safety / final dedupe remain in place
+
+No --ocr or --objects flags are required for normal TRAKE use.

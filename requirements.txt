@@ -1,0 +1,10 @@
+# Core retrieval / KIS / TRAKE runtime
+numpy>=1.26
+Pillow>=10.0
+requests>=2.31
+openai>=1.66
+pydantic>=2.7
+deep-translator>=1.11
+transformers>=4.51
+open-clip-torch>=2.26
+torch>=2.2

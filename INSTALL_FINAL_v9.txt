@@ -1,0 +1,19 @@
+AIC2026 FINAL CONSOLIDATION v9
+
+1) Stop the UI server with Ctrl+C.
+2) Extract AIC2026_FINAL_CONSOLIDATED_PATCH_v9.zip directly over:
+   E:\Projects\AIC2026\AIC2026
+3) This patch does NOT regenerate or replace ASR, PE-Core, SigLIP2, OCR, objects, keyframes, or videos.
+4) Start:
+   cd /d E:\Projects\AIC2026\AIC2026
+   python scripts\run_ui.py
+5) Open /kis and hard-refresh once (Ctrl+F5).
+
+KIS final contract:
+- images are full/contained, not cropped into thin strips
+- 50/100 results scroll normally
+- single click selects
+- double click opens exact full keyframe
+- minimal result-card text
+
+This v9 also restores canonical FINAL-v2 KIS routing/text utilities, so the rejected v7 name-specific routing experiment is removed even if it had previously been extracted locally.

@@ -5,6 +5,7 @@ from typing import Any
 import numpy as np
 
 from .config import TrakeConfig
+from .multimodal import TrakeMultimodalEvidence
 from .schemas import TrakeEvent
 
 
@@ -42,40 +43,34 @@ class EventRetriever:
     def __init__(self, retrieval_engine, config: TrakeConfig):
         self.retrieval = retrieval_engine
         self.config = config
+        self.multimodal = TrakeMultimodalEvidence(retrieval_engine, config)
+        self.last_semantic_scores: np.ndarray | None = None
 
     def compute_score_matrix(self, events: list[TrakeEvent]) -> np.ndarray:
         if not events:
             raise ValueError("events must not be empty")
 
         texts, plans = _build_text_plan(events)
-        query_vectors = self.retrieval.siglip.encode_texts(texts)
-        features = self.retrieval.siglip.features
-        chunk_size = self.retrieval.config.chunk_size
+        # Batch all unique event rewrites through the persistent SigLIP backend.
+        # The backend prepares the corpus feature bank once; this removes the
+        # previous fp16->fp32 full-corpus cast repeated inside every TRAKE run.
+        text_scores = self.retrieval.siglip.score_texts(texts)  # (unique_texts, frames)
+        semantic_scores = np.empty((len(events), text_scores.shape[1]), dtype=np.float32)
 
-        event_scores = np.empty((len(events), features.shape[0]), dtype=np.float32)
+        for event_index, plan in enumerate(plans):
+            anchor = text_scores[plan["anchor"]]
+            visual = text_scores[plan["visual"]]
+            focus = text_scores[plan["focus"]]
 
-        for start in range(0, features.shape[0], chunk_size):
-            end = min(start + chunk_size, features.shape[0])
-            block = np.asarray(features[start:end], dtype=np.float32)
-            branch_scores = block @ query_vectors.T
+            # Anchor-safe semantic fusion. Rewrites may add evidence but never
+            # replace a stronger faithful anchor score.
+            score = anchor.copy()
+            score += self.config.event_visual_boost * np.maximum(0.0, visual - anchor)
+            score += self.config.event_focus_boost * np.maximum(0.0, focus - anchor)
+            semantic_scores[event_index] = score
 
-            for event_index, plan in enumerate(plans):
-                anchor = branch_scores[:, plan["anchor"]]
-                visual = branch_scores[:, plan["visual"]]
-                focus = branch_scores[:, plan["focus"]]
-
-                # Anchor-safe fusion: rewrites may add evidence but never replace
-                # a stronger event anchor score.
-                score = anchor.copy()
-                score += self.config.event_visual_boost * np.maximum(
-                    0.0, visual - anchor
-                )
-                score += self.config.event_focus_boost * np.maximum(
-                    0.0, focus - anchor
-                )
-                event_scores[event_index, start:end] = score
-
-        return event_scores
+        self.last_semantic_scores = semantic_scores.copy()
+        return self.multimodal.augment(events, semantic_scores)
 
     def build_rankings(
         self,
@@ -91,26 +86,28 @@ class EventRetriever:
             for index_value in indices:
                 index = int(index_value)
                 item = metadata[index].copy()
-                score = float(event_scores[event_index, index])
+                final_score = float(event_scores[event_index, index])
+                semantic_score = (
+                    float(self.last_semantic_scores[event_index, index])
+                    if self.last_semantic_scores is not None
+                    else final_score
+                )
+                evidence = self.multimodal.evidence_for(event_index, index)
                 item.update(
                     {
                         "index": index,
-                        "fusion_score": score,
-                        "semantic_score": score,
-                        "final_score": score,
+                        "fusion_score": final_score,
+                        "semantic_score": semantic_score,
+                        "multimodal_bonus": final_score - semantic_score,
+                        "multimodal_evidence": evidence,
+                        "final_score": final_score,
                     }
                 )
                 ranking.append(item)
 
-            if (
-                False  # TRAKE_OBJECT_RERANK_OFF
-                and self.retrieval.objects.ready
-                and event.objects
-            ):
-                plan = self.retrieval.objects.build_query_plan(event.objects)
-                if plan:
-                    ranking = self.retrieval.objects.rerank(ranking, plan)
-
+            # Legacy object multiplicative rerank intentionally remains OFF.
+            # Object evidence now enters through the conservative multimodal
+            # rank-based rescue above and therefore also affects DANTE.
             rankings.append(ranking)
 
         return rankings
