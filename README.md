@@ -1,207 +1,515 @@
-# AIC2026 — Competition Video Retrieval
+# AIC2026 — Multimodal Video Retrieval Workstation
 
-> **Optimized runtime update (2026-08):** ASR schema-v5 integration, safely aligned PE-Core-L14-336 second visual backbone, one-time exact dense-bank materialization, shared KIS/TRAKE runtime, sparse detector postings, evidence-first Q&A, FAST/DEEP TRAKE modes, and competition UI with double-click full-image inspection + image similarity. Run `python scripts\prepare_competition_runtime.py` once after placing the existing ASR/PE artifacts under `data/`. See `README_UI.md` and `OPTIMIZATION_CHANGELOG.md`.
+> A competition-oriented local workstation for **Textual KIS**, **Q&A / VQA**, and **TRAKE** over the AIC2026 video corpus.
+>
+> This repository contains the application code. Large datasets, keyframes, model/index files, generated outputs, and secrets are intentionally kept outside normal Git commits.
 
-Code-only AIC2026 repository for Textual KIS and TRAKE. Local datasets, videos, keyframes, feature indexes, model weights, generated outputs, and secrets are intentionally excluded from the final ZIP.
+---
 
-## Textual KIS: final architecture
+## 1. What this project does
 
-The live-safe profile keeps the strongest already-tested path simple:
+AIC2026 is a multimodal video retrieval system designed around fast operator inspection and precise frame-level submission.
 
-```text
-English query
-  -> SigLIP2 exact dense retrieval
-  -> controlled per-video diversity
-  -> exact keyframe -> original frame/timestamp mapping
-  -> Top-K
+The current system combines:
 
-Vietnamese query
-  FAST -> direct multilingual SigLIP2 (zero network translation)
-  AUTO/DUAL/PE -> persistent translation cache
-               -> one compact API call only on cache miss
-               -> faithful English + concise visual rewrite
-               -> routed visual/text/object retrieval
-               -> safe fusion
-               -> diversity + exact frame mapping
+- **SigLIP2** — primary dense visual retrieval backbone.
+- **PE-Core-L14-336** — complementary visual retrieval / rescue backbone.
+- **OCR** — visible text retrieval from keyframes.
+- **ASR** — speech transcript retrieval with timestamp provenance.
+- **Object detections** — low-weight semantic rescue and object-aware ranking.
+- **Exact keyframe → original-frame mapping** — required for frame-correct submission.
+- **DANTE temporal alignment** — ordered event alignment for TRAKE.
+- **Optional OpenAI VLM reasoning** — evidence-grounded Q&A and optional deep TRAKE verification.
+- **FastAPI browser UI** — one local server for KIS, Q&A, and TRAKE.
+
+The working corpus used by this project contains **873 videos** and **177,321 keyframes**.
+
+---
+
+## 2. System architecture
+
+```mermaid
+flowchart LR
+    U[User Query] --> T{Task}
+
+    T -->|Textual KIS| K[KIS Pipeline]
+    T -->|Q&A / VQA| Q[Q&A Pipeline]
+    T -->|TRAKE| R[TRAKE Pipeline]
+
+    subgraph IDX[Precomputed Local Evidence]
+        S[(SigLIP2<br/>Dense Index)]
+        P[(PE-Core<br/>Dense Index)]
+        O[(OCR<br/>FTS Index)]
+        A[(ASR<br/>FTS Index)]
+        D[(Object<br/>Postings)]
+        M[(Keyframe →<br/>Original Frame Mapping)]
+    end
+
+    K --> S
+    K --> P
+    K --> O
+    K --> A
+    K --> D
+    K --> M
+
+    Q --> K
+    Q --> O
+    Q --> A
+    Q --> V[Optional VLM Answer]
+
+    R --> S
+    R --> P
+    R --> O
+    R --> A
+    R --> D
+    R --> X[DANTE Temporal Alignment]
+
+    S --> UI[Competition UI]
+    P --> UI
+    O --> UI
+    A --> UI
+    D --> UI
+    M --> UI
+    V --> UI
+    X --> UI
 ```
 
-The `competition` profile now **loads prepared local evidence once**, but query routing controls what actually runs per query:
+### Textual KIS
 
-- SigLIP2 is the primary visual baseline.
-- PE-Core-L14-336 is the second visual/rescue backbone in `AUTO`/`DUAL`; `FAST` skips it.
-- OCR/ASR/object evidence runs only when the query route indicates it is useful.
-- Caption remains off by default.
-- Neighbor refinement remains research-only (`best` profile).
-- Fusion is conservative rank fusion; every modality keeps provenance for diagnostics.
+```mermaid
+flowchart LR
+    Q[Text Query] --> MODE{Mode}
 
-DANTE and full-corpus VLM inference are not used by KIS. Expensive verification is isolated to optional TRAKE `DEEP` or operator-triggered Q&A.
+    MODE -->|FAST| S[SigLIP2]
+    MODE -->|AUTO| R[Query Routing]
+    MODE -->|DUAL| SD[SigLIP2 + PE-Core]
+    MODE -->|PE| P[PE-Core]
 
-## Profiles
+    R --> S2[SigLIP2]
+    R --> P2[PE-Core]
+    R --> OCR[OCR when useful]
+    R --> ASR[ASR when useful]
+    R --> OBJ[Objects when useful]
 
-| Profile | Purpose | Default modules |
-|---|---|---|
-| `fast` | minimal latency / fallback | SigLIP2 only |
-| `competition` | live workstation | SigLIP2 + prepared PE-Core; OCR/ASR/object evidence is query-routed; exact frame mapping |
-| `best` | research/ablation | object + text side-index + PE-Core + neighbor refinement when their indexes exist |
+    S --> F[Rank / Diversity]
+    S2 --> F2[Multimodal Fusion]
+    P2 --> F2
+    OCR --> F2
+    ASR --> F2
+    OBJ --> F2
+    SD --> F2
+    P --> F2
 
-`best` means **research profile**, not “proven leaderboard-best”. Promote modules to the live profile only after real GT evaluation.
+    F2 --> F
+    F --> MAP[Exact Frame Mapping]
+    MAP --> TOP[Top 100 Results]
+```
 
-## Required local data
+### Q&A / VQA
 
-At minimum:
+```mermaid
+flowchart LR
+    E[Event Description] --> K[Retrieve Candidate Videos]
+    Q[Question] --> L[Localize Answer Moment]
+    K --> L
+
+    L --> V[Visual Evidence]
+    L --> O[OCR Evidence]
+    L --> A[ASR Evidence]
+
+    V --> UI[Evidence Workspace]
+    O --> UI
+    A --> UI
+
+    UI -->|Optional Ask AI| M[Multimodal VLM]
+    M --> ANS[Answer + Best Evidence]
+```
+
+### TRAKE
+
+```mermaid
+flowchart LR
+    Q[Multi-event Query] --> DEC[Event Decomposition]
+    DEC --> E1[Event 1 Retrieval]
+    DEC --> E2[Event 2 Retrieval]
+    DEC --> EN[Event N Retrieval]
+
+    E1 --> MM[Multimodal Event Scores]
+    E2 --> MM
+    EN --> MM
+
+    MM --> VID[Candidate Video Aggregation]
+    VID --> DAN[DANTE Ordered Alignment]
+    DAN --> PEAK[Semantic Peak Alternatives]
+    PEAK --> FAST[FAST Result]
+    FAST -->|Optional| DEEP[DEEP VLM Verification]
+```
+
+---
+
+# 3. Fresh-machine installation
+
+The instructions below assume a **64-bit Windows 10/11 machine**. Linux works as well, but the command examples use PowerShell.
+
+## 3.1 Recommended hardware
+
+The project can fall back to CPU, but a competition workstation should preferably have:
+
+- NVIDIA GPU with CUDA support.
+- 16 GB RAM minimum; 32 GB or more is preferable for dense index caching.
+- Enough SSD space for the AIC videos, keyframes, indexes, model cache, and outputs.
+
+GPU is recommended but **not mandatory** for basic KIS operation.
+
+---
+
+## 3.2 Install prerequisites
+
+Install these first:
+
+1. **Git**
+2. **Git LFS**
+3. **Python 3.11 64-bit**
+4. Optional but recommended: current NVIDIA driver if using CUDA
+
+Verify:
+
+```powershell
+git --version
+git lfs version
+python --version
+```
+
+Initialize Git LFS once:
+
+```powershell
+git lfs install
+```
+
+---
+
+## 3.3 Clone the project
+
+Current development branch:
+
+```powershell
+cd E:\Projects
+git clone --branch feature/trake --single-branch https://github.com/Timtimle/AIC2026.git
+cd AIC2026
+```
+
+If the repository contains any LFS-tracked runtime indexes:
+
+```powershell
+git lfs pull
+```
+
+> The Git repository alone may **not** contain the full dataset or all large indexes. See the required data layout below.
+
+---
+
+## 3.4 Create an isolated Python environment
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install --upgrade pip setuptools wheel
+```
+
+If PowerShell blocks activation:
+
+```powershell
+Set-ExecutionPolicy -Scope Process Bypass
+.\.venv\Scripts\Activate.ps1
+```
+
+---
+
+## 3.5 Install PyTorch
+
+For the simplest setup:
+
+```powershell
+python -m pip install torch
+```
+
+Check whether CUDA is visible:
+
+```powershell
+python -c "import torch; print('Torch:', torch.__version__); print('CUDA:', torch.cuda.is_available()); print('Device:', torch.cuda.get_device_name(0) if torch.cuda.is_available() else 'CPU')"
+```
+
+If CUDA is `False` on a machine that should use an NVIDIA GPU, install the PyTorch build appropriate for that machine before continuing.
+
+---
+
+## 3.6 Install project dependencies
+
+Core runtime:
+
+```powershell
+python -m pip install -r requirements.txt
+```
+
+Web UI:
+
+```powershell
+python -m pip install -r requirements-ui.txt
+```
+
+Developer/test dependencies are optional:
+
+```powershell
+python -m pip install -r requirements-dev.txt
+```
+
+OCR dependencies are only required when **generating OCR**, not for using an already-built OCR index:
+
+```powershell
+python -m pip install -r requirements-ocr.txt
+```
+
+PaddleOCR also requires a compatible PaddlePaddle CPU/GPU inference package. Do not install it unless OCR extraction is needed.
+
+---
+
+# 4. Required local data
+
+## 4.1 Minimum required data for real KIS
+
+A real search requires at least:
 
 ```text
 data/
-├─ index_siglip2/
-│  ├─ features.npy
-│  ├─ metadata.jsonl
-│  └─ model_info.json
-├─ mapping/
-│  └─ map-keyframes/
-│     ├─ Lxx_Vxxx.csv
-│     └─ ...
-└─ keyframes/
-   └─ ...
+├── index_siglip2/
+│   ├── features.npy
+│   ├── metadata.jsonl
+│   └── model_info.json
+│
+├── mapping/
+│   └── map-keyframes/
+│       ├── L21_V001.csv
+│       ├── L21_V002.csv
+│       └── ...
+│
+└── keyframes/
+    ├── L21_V001/
+    │   ├── 001.jpg
+    │   ├── 002.jpg
+    │   └── ...
+    └── ...
 ```
 
-The mapping CSV schema used by this project is:
+The mapping CSV schema expected by the project is:
 
 ```text
 n,pts_time,fps,frame_idx
 ```
 
-`n` is the keyframe number; `frame_idx` is the original video frame. They are **not interchangeable**.
+Important:
 
-Optional indexes:
+> `keyframe_id` and `frame_idx` are different values. Never submit a keyframe ID as though it were the original video frame ID.
+
+The application maps the selected keyframe back to the original frame before submission/copy operations.
+
+---
+
+## 4.2 Recommended full competition data layout
+
+For the complete multimodal workstation:
 
 ```text
-data/index_objects/       # existing detector index
-data/index_kis_text/      # generated OCR/ASR/caption FTS index
-data/index_pe_core/       # generated PE-Core dense index
+data/
+├── keyframes/                         # Extracted keyframe images
+├── videos/                            # Source videos, used for video context
+│
+├── mapping/
+│   └── map-keyframes/                 # Exact keyframe -> original frame mapping
+│
+├── index_siglip2/
+│   ├── features.npy                   # 177,321 dense visual vectors
+│   ├── metadata.jsonl
+│   └── model_info.json
+│
+├── index_objects/
+│   ├── offsets.npy
+│   ├── class_ids.npy
+│   ├── scores.npy
+│   ├── boxes.npy
+│   ├── classes.json
+│   └── postings/                      # Prepared class -> frame postings
+│
+├── ocr/
+│   └── ocr.jsonl                      # Offline OCR records
+│
+├── asr/
+│   └── asr.jsonl                      # Segment-level ASR with timestamps
+│
+├── pecore/
+│   ├── pecore_features.npy            # Raw PE-Core image vectors
+│   └── pecore_metadata.jsonl
+│
+├── index_pe_core/                     # Prepared/aligned PE-Core runtime index
+│   ├── features.npy
+│   └── model_info.json
+│
+└── index_kis_text/
+    └── kis_text.sqlite3               # Prepared OCR / ASR FTS index
 ```
 
-Validate local data before a serious run:
+### Current known corpus dimensions
 
-```powershell
-python scripts\validate_kis_data.py
+```text
+Videos:       873
+Keyframes:    177,321
+PE-Core dim:  1024
+PE model:     PE-Core-L14-336
 ```
 
-## Setup
+---
 
-Install the PyTorch build appropriate for the machine first, then:
+# 5. OpenAI API configuration
 
-```powershell
-pip install -r requirements.txt
-```
+Local KIS FAST mode does not require OpenAI.
 
-UI:
+OpenAI is used by features such as:
 
-```powershell
-pip install -r requirements-ui.txt
-```
+- Vietnamese KIS translation/rewrite on an AUTO cache miss.
+- TRAKE event decomposition.
+- Optional Q&A VLM answering.
+- Optional TRAKE DEEP VLM verification.
 
-One-time competition runtime preparation after the existing ASR/PE files are in `data/`:
-
-```powershell
-python scripts\prepare_competition_runtime.py
-```
-
-This validates/reorders PE-Core safely, rebuilds the OCR+ASR text index (schema v5), and builds sparse object postings. It never regenerates ASR or PE image embeddings. If preparation reports that the PE query encoder is missing, install the official runtime once:
-
-```powershell
-python scripts\install_pecore_runtime.py
-```
-
-Developer tests:
-
-```powershell
-pip install -r requirements-dev.txt
-python -m pytest -q
-```
-
-### GPU selection
-
-The text encoder default is `auto`: CUDA when available, with automatic CPU fallback on CUDA failure. To force a device:
-
-```powershell
-$env:SIGLIP_DEVICE="cuda"
-```
-
-Always benchmark both on the actual competition machine; do not assume GPU is faster if VRAM/pagefile pressure causes instability.
-
-## Vietnamese query translation
-
-Vietnamese KIS queries use `gpt-5.6-luna` only on a persistent-cache miss. The API request explicitly uses reasoning effort `none` because translation/rewrite is latency-critical, and token usage is logged when the SDK exposes it. English KIS evaluation makes zero translation API calls.
-
-PowerShell:
+Set the API key for the current PowerShell session:
 
 ```powershell
 $env:OPENAI_API_KEY="YOUR_API_KEY"
 ```
 
-Cache:
+Optional model controls:
+
+```powershell
+$env:AIC_QA_MODEL="gpt-4.1"
+$env:TRAKE_OPENAI_MODEL="gpt-5.6-sol"
+$env:TRAKE_OPENAI_REASONING="low"
+```
+
+Do **not** commit API keys to Git.
+
+---
+
+# 6. One-time runtime preparation
+
+After the raw ASR / PE / object / OCR artifacts have been copied into `data/`, run:
+
+```powershell
+python scripts\prepare_competition_runtime.py
+```
+
+This performs the safe one-time preparation steps:
+
+1. Validates ASR JSONL structure and timestamps.
+2. Validates PE-Core feature and metadata files.
+3. Aligns PE-Core rows to canonical SigLIP2 `(video_id, keyframe_id)` order.
+4. Rebuilds the OCR/ASR text FTS index.
+5. Builds sparse object postings.
+6. Runs final KIS data/index validation.
+
+It does **not** regenerate ASR or PE image embeddings.
+
+A successful run ends with:
 
 ```text
-outputs/kis_cache/translation_cache.json
+=== PREPARED RUNTIME PASS ===
+Next: python scripts/run_ui.py
 ```
 
-If the API is unavailable, KIS fails open immediately to the original Vietnamese query through multilingual SigLIP2. It deliberately does **not** load a large emergency translation model during a live query.
+---
 
-## Run KIS
+## 6.1 Install PE-Core query runtime
 
-Interactive competition profile:
+If preparation reports:
 
-```powershell
-python scripts\run_kis.py --profile competition --mode auto
+```text
+PE query encoder: NOT installed
 ```
 
-One query:
+run once:
 
 ```powershell
-python scripts\run_kis.py --profile competition --mode auto --query "A chef slices salmon on a cutting board."
+python scripts\install_pecore_runtime.py
 ```
 
-Vietnamese:
+This installs the official `facebookresearch/perception_models` runtime under `third_party/perception_models`.
+
+Then re-run validation:
 
 ```powershell
-python scripts\run_kis.py --profile competition --mode auto --query "Một đầu bếp đang cắt cá hồi trên thớt."
+python scripts\validate_kis_data.py
 ```
 
-Interactive search modes:
+---
 
-- `--mode fast`: SigLIP2 only; Vietnamese queries stay local/multilingual and **skip the network translation call**. Use this for the fastest first attempt.
-- `--mode auto`: routed OCR/ASR/object evidence + PE-Core where configured; Vietnamese translation/rewrite uses persistent cache/API on a miss.
-- `--mode dual`: force both SigLIP2 and PE-Core visual branches.
-- `--mode pe`: PE-Core-only semantic rescue.
+# 7. Validate the installation
 
-Useful ablation switches:
+Before starting the real competition UI:
 
 ```powershell
-python scripts\run_kis.py --profile competition --objects
-python scripts\run_kis.py --profile competition --text-index
-python scripts\run_kis.py --profile competition --neighbor
-python scripts\run_kis.py --profile competition --pe
-python scripts\run_kis.py --profile competition --max-frames-per-video 2
-python scripts\run_kis.py --profile competition --expand
+python scripts\validate_kis_data.py
 ```
 
-The browser result view shows:
+A healthy full setup should report lines similar to:
 
-- rank
-- keyframe image
-- `video_id`
-- keyframe ID
-- **original frame ID**
-- timestamp
-- mapping status
-- active fusion modalities
-- stage latency
+```text
+[OK] SigLIP2: ...
+[OK] Mapping: ...
+[OK] Objects: ...
+[OK] Object postings: ...
+[OK] Text side-index: ... schema=v5 ...
+[OK] PE-Core: ... alignment_verified=True
 
-## KIS UI
+KIS data validation complete.
+```
 
-Start the single Python UI server:
+For a code-only test suite:
 
 ```powershell
+python -m pytest -q
+```
+
+---
+
+# 8. Start the workstation UI
+
+```powershell
+python scripts\run_ui.py
+```
+
+The server defaults to:
+
+```text
+http://127.0.0.1:8000/
+```
+
+Workspaces:
+
+| Task | URL |
+|---|---|
+| Textual KIS | `http://127.0.0.1:8000/kis` |
+| Q&A / VQA | `http://127.0.0.1:8000/qa` |
+| TRAKE | `http://127.0.0.1:8000/` |
+
+The UI is plain HTML/CSS/JavaScript served by FastAPI. **No npm / Node.js build is required.**
+
+On the first start, model loading may take longer because model files can be downloaded/cached and the runtime warms the retrieval encoders.
+
+---
+
+# 9. Demo mode — no dataset required
+
+A completely fresh machine can test the UI before receiving any AIC data:
+
+```powershell
+$env:AIC_UI_DEMO="1"
 python scripts\run_ui.py
 ```
 
@@ -209,129 +517,161 @@ Open:
 
 ```text
 http://127.0.0.1:8000/kis
+http://127.0.0.1:8000/qa
+http://127.0.0.1:8000/
 ```
 
-Single-click selects a result. **Double-click a thumbnail opens the full/highest-available keyframe immediately** with zoom/pan/previous/next; `Esc` closes it and `S` launches image-to-image similarity from the selected frame. Use `C` to copy the selected `video_id,frame_id`. The UI refuses to pretend a keyframe ID is an original frame ID when mapping is unavailable.
+Stop the server with `Ctrl+C`.
 
-Demo mode (does not load retrieval models):
+Remove demo mode in the same PowerShell session with:
 
 ```powershell
-$env:AIC_UI_DEMO="1"
-python scripts\run_ui.py
+Remove-Item Env:AIC_UI_DEMO
 ```
 
-## Official-oriented KIS evaluation
+---
 
-No official benchmark/GT is bundled. Pass the real JSON or JSONL path explicitly.
+# 10. Textual KIS usage
 
-Example frame-level case:
+## UI
 
-```json
-{
-  "id": "q001",
-  "query_en": "A chef slices salmon on a cutting board.",
-  "query_vi": "Một đầu bếp đang cắt cá hồi trên thớt.",
-  "gt_video_id": "Lxx_Vxxx",
-  "gt_frame_start": 1000,
-  "gt_frame_end": 1060
-}
+Open:
+
+```text
+http://127.0.0.1:8000/kis
 ```
 
-English-only (zero translation API calls):
+### Search modes
+
+| Mode | Behavior | Best use |
+|---|---|---|
+| **FAST** | SigLIP2 only | Lowest latency / first attempt |
+| **AUTO** | SigLIP2 + PE-Core + routed OCR/ASR/objects | Default competition search |
+| **DUAL** | Forces SigLIP2 + PE-Core | Hard semantic visual query |
+| **PE** | PE-Core only | Semantic rescue / comparison |
+
+### Operator interactions
+
+- Single click: select result.
+- Double click: open the exact full keyframe.
+- Mouse wheel / controls: zoom full image.
+- `Esc`: close viewer.
+- `C`: copy canonical `video_id,frame_id`.
+- `P`: pin/unpin candidate.
+- `S`: image-to-image similarity search.
+- `J/K` or arrow keys: move through results.
+- `[` / `]`: change grid density.
+- `U`: one result per video.
+
+Result thumbnails use the full keyframe with `contain` behavior rather than destructive cropping.
+
+## CLI
+
+Interactive:
 
 ```powershell
-python scripts\eval_kis.py REAL_GT.json --mode en --profile competition
+python scripts\run_kis.py --profile competition --mode auto
 ```
 
-VI vs EN:
+One English query:
 
 ```powershell
-python scripts\eval_kis.py REAL_GT.json --mode paired --profile competition
+python scripts\run_kis.py --profile competition --mode auto --query "A chef slices salmon on a cutting board."
 ```
 
-Ablate per-video diversity:
+Fast local Vietnamese search without an API translation call:
 
 ```powershell
-python scripts\eval_kis.py REAL_GT.json --mode en --profile competition --max-frames-per-video 1
-python scripts\eval_kis.py REAL_GT.json --mode en --profile competition --max-frames-per-video 2
-python scripts\eval_kis.py REAL_GT.json --mode en --profile competition --max-frames-per-video 3
+python scripts\run_kis.py --profile competition --mode fast --query "Một đầu bếp đang cắt cá hồi trên thớt."
 ```
 
-The evaluator separates:
+---
 
-- `anchor`: literal/faithful visual retrieval diagnostic
-- `fusion`: pre-diversity fused candidate diagnostic
-- `final`: actual diversified + mapped competition output
+# 11. Q&A / VQA usage
 
-It reports `R@1/5/20/50/100`; deeper `R@500/1000/2000` and MRR are diagnostic only. For frame GT, a hit requires the correct video **and** an accepted original frame.
+Open:
 
-## Special-case regression
+```text
+http://127.0.0.1:8000/qa
+```
 
-English-only, no translation API:
+The Q&A workflow is evidence-first:
+
+1. Enter an **event description**.
+2. Enter the **question**.
+3. Run evidence retrieval.
+4. Inspect visual candidates plus OCR/ASR evidence.
+5. Double-click candidates for full images.
+6. Use **Ask AI** only when VLM reasoning is useful.
+
+The optional AI answer requires:
 
 ```powershell
-python scripts\check_kis_cases.py
+$env:OPENAI_API_KEY="YOUR_API_KEY"
 ```
 
-Paired VI/EN (persistent cache avoids paying twice for the same VI query):
+Default model:
+
+```text
+gpt-4.1
+```
+
+Override if needed:
 
 ```powershell
-python scripts\check_kis_cases.py --mode paired
+$env:AIC_QA_MODEL="gpt-4.1"
 ```
 
-This regression is for debugging, not a substitute for official hidden/held-out GT.
+The prompt is designed to answer from the supplied evidence and return insufficient evidence rather than inventing unsupported details.
 
-## Latency benchmark
+---
 
-Preload once, warm up, then measure repeated queries:
+# 12. TRAKE usage
+
+Open:
+
+```text
+http://127.0.0.1:8000/
+```
+
+TRAKE decomposes a multi-event query, retrieves evidence for every event, aggregates candidate videos, and selects an ordered frame sequence with DANTE.
+
+### Modes
+
+| Mode | Behavior |
+|---|---|
+| **FAST** | Multimodal retrieval + temporal alignment; skips final VLM verification |
+| **DEEP** | FAST pipeline plus optional VLM verification |
+
+CLI:
 
 ```powershell
-python scripts\benchmark_kis_latency.py --profile competition --mode auto --repeat 3
+python scripts\run_trake.py --mode fast
 ```
 
-Use p50/p95 rather than one lucky query. Optional branches must earn their latency with official Recall@K gains.
-
-## Offline text side-index: OCR / ASR / captions
-
-### Real OCR extraction
-
-The KIS text branch requires **actual OCR records**. The FTS builder alone does not read pixels.
-Install a PaddlePaddle inference engine suitable for the machine, then:
+TRAKE decomposition currently requires an OpenAI API key:
 
 ```powershell
-pip install -r requirements-ocr.txt
+$env:OPENAI_API_KEY="YOUR_API_KEY"
 ```
 
-Smoke-test one known video first (cheap and resumable):
+The UI exposes multiple temporally diverse **semantic peak alternatives** for each event. A single click selects a peak; double-click opens that exact keyframe for inspection.
 
-```powershell
-python scripts\build_kis_ocr.py --video L21_V013 --replace --build-index
-python scripts\check_kis_ocr.py "ĐẠO DIỄN HOÀN PHÚC" --top-k 20
+The current DANTE gap penalty default is `0.0`, so semantically correct distant events are not punished merely for being far apart in the video.
+
+---
+
+# 13. OCR / ASR text retrieval
+
+OCR and ASR are generated **offline**. Query-time search never OCRs or transcribes the entire corpus.
+
+The prepared text index is:
+
+```text
+data/index_kis_text/kis_text.sqlite3
 ```
 
-The OCR builder defaults to Vietnamese-capable PP-OCRv6 medium models, writes one processed record for every keyframe (including empty/no-text frames so resume works correctly), and stores recognized text in `data/ocr/ocr.jsonl`.
-
-After the smoke test succeeds, build/resume the full corpus offline:
-
-```powershell
-python scripts\build_kis_ocr.py --build-index
-```
-
-Then enable the branch in KIS without enabling unrelated experimental modules:
-
-```powershell
-python scripts\run_kis.py --profile competition --ocr
-```
-
-### Rebuild text index from existing sources
-
-If OCR/transcript/caption files already exist locally, rebuild only the lightweight FTS side-index:
-
-```powershell
-python scripts\build_kis_text_index.py --auto --replace
-```
-
-The builder scans these local directories when present:
+It is built from any available sources under:
 
 ```text
 data/ocr/
@@ -341,436 +681,441 @@ data/captions/
 data/summaries/
 ```
 
-Text-index schema v5 stores timestamp provenance for real segment-level ASR (`start_sec`/`end_sec`, nearest-frame mapping) and also stores both original evidence and an accent-insensitive normalized form (including Vietnamese `đ`/`Đ`). Exact quoted text from the **original user query** is preferred for OCR search, so translation never turns a literal screen phrase such as `"ĐẠO DIỄN: HOÀN PHÚC"` into an English phrase before lookup.
+Rebuild only the lightweight text index:
 
-Query-time OCR/ASR/caption retrieval uses the prebuilt SQLite FTS index; it does **not** run corpus-wide OCR/ASR/captioning per query.
+```powershell
+python scripts\build_kis_text_index.py --auto --replace
+```
 
-## Optional PE-Core index
+### OCR
 
-The raw PE embeddings were generated offline with **PE-Core-L14-336 (1024-D)**. Do not regenerate them during normal setup. Put the existing files at:
+If an already-generated OCR corpus exists:
+
+```text
+data/ocr/ocr.jsonl
+```
+
+no OCR model is required at query time.
+
+To test OCR retrieval:
+
+```powershell
+python scripts\check_kis_ocr.py "ĐẠO DIỄN HOÀN PHÚC" --top-k 20
+```
+
+To generate OCR from keyframes locally, install the OCR dependencies and a compatible PaddlePaddle inference engine, then use:
+
+```powershell
+python scripts\build_kis_ocr.py --build-index
+```
+
+For a large corpus, offline GPU batch extraction is preferable to running OCR during competition.
+
+### ASR
+
+Expected primary file:
+
+```text
+data/asr/asr.jsonl
+```
+
+The current text-index schema stores segment-level `start_sec` / `end_sec` provenance and maps evidence to the nearest canonical keyframe.
+
+---
+
+# 14. PE-Core setup from existing embeddings
+
+Do not regenerate PE image embeddings during normal setup.
+
+Expected raw artifacts:
 
 ```text
 data/pecore/pecore_features.npy
 data/pecore/pecore_metadata.jsonl
 ```
 
-Then validate and align them to the canonical SigLIP2 `(video_id,keyframe_id)` order:
+Import and align them:
 
 ```powershell
 python scripts\import_pecore_index.py --replace
 ```
 
-The importer aborts on duplicate/missing/extra keys and reorders rows only when necessary. Install the official PE query runtime once with `python scripts\install_pecore_runtime.py`. Runtime refuses an unverified/incomplete PE index.
+The importer validates `(video_id, keyframe_id)` identity and aborts on missing, extra, or duplicate records instead of silently trusting row order.
 
-## Object branch
+Prepared runtime output:
 
-The supplied object index layout supported by KIS is:
+```text
+data/index_pe_core/features.npy
+data/index_pe_core/model_info.json
+```
+
+---
+
+# 15. Object index setup
+
+Expected prepared detector index:
 
 ```text
 data/index_objects/
-├─ offsets.npy
-├─ class_ids.npy
-├─ scores.npy
-├─ boxes.npy
-└─ classes.json
+├── offsets.npy
+├── class_ids.npy
+├── scores.npy
+├── boxes.npy
+└── classes.json
 ```
 
-Object evidence is a low-weight rescue rank, not a hard filter. This is intentional: detector labels/counts can be wrong and must not erase a strong semantic candidate.
-
-## Submission
-
-The repository keeps a clean internal result schema with `video_id`, `keyframe_id`, `frame_id`, and timestamp. It does **not** invent a Codabench ZIP/CSV schema that has not been confirmed by the actual 2026 sample submission/rules.
-
-See `docs/SUBMISSION_NOTES.md`.
-
-## TRAKE
-
-TRAKE remains separate and is preserved:
+Build fast sparse postings once:
 
 ```powershell
-python scripts\run_trake.py --mode fast
+python scripts\build_object_postings.py --min-score 0.20 --replace
 ```
 
-KIS changes are kept task-local where practical; the shared SigLIP exact-search optimization preserves ranking semantics.
-
-## Research / design notes
-
-- `docs/KIS_ARCHITECTURE.md`
-- `docs/KIS_RESEARCH_NOTES.md`
-- `docs/KIS_DATA_SCHEMA.md`
-- `docs/KIS_ABLATION.md`
-- `docs/SUBMISSION_NOTES.md`
-- `FINAL_BUILD_REPORT.md`
-
-# AIC2026 — Multimodal Video Retrieval Workbench
-
-<p align="center">
-  <b>Fast interactive retrieval for Textual KIS · Q&A · TRAKE</b><br/>
-  <sub>SigLIP2 · PE-Core · OCR · ASR · Object evidence · Temporal alignment</sub>
-</p>
+Object evidence is intentionally a low-weight rescue signal rather than a destructive hard filter.
 
 ---
 
-## Overview
+# 16. Performance tuning
 
-AIC2026 is a local, competition-oriented multimedia retrieval system built for three video-search tasks:
+The dense search engine supports multiple storage/search backends.
 
-| Task | Goal | Output |
-|---|---|---|
-| **Textual KIS** | Find the exact video moment described by text | `video_id, frame_id` |
-| **Q&A** | Find the relevant moment and answer a question from evidence | `video_id, frame_id, answer` |
-| **TRAKE** | Retrieve one video and align a sequence of semantic events | `video_id, frame_1, ..., frame_n` |
-
-The current development corpus contains **873 videos** and **177,321 keyframes**. Large datasets, keyframes, model weights and generated indexes are intentionally kept local and are not committed to Git.
-
----
-
-## System pipeline
-
-```mermaid
-flowchart LR
-    Q[User query] --> R{Fast query routing}
-
-    R -->|visual| S[SigLIP2]
-    R -->|semantic rescue| P[PE-Core L14-336]
-    R -->|visible text| O[OCR index]
-    R -->|spoken content| A[ASR index]
-    R -->|objects / counts| D[Object postings]
-
-    S --> F[Candidate fusion]
-    P --> F
-    O --> F
-    A --> F
-    D --> F
-
-    F --> M[Canonical keyframe / frame mapping]
-    M --> K[KIS ranked frames]
-    M --> QA[Q&A evidence localization]
-    M --> T[TRAKE temporal alignment]
-
-    K --> UI[Competition UI]
-    QA --> UI
-    T --> UI
-```
-
-### Design principle
-
-The hot path avoids expensive full-corpus reasoning. Models and indexes are loaded once, cheap branches run first, and expensive verification is restricted to small candidate sets when needed.
-
----
-
-## Retrieval architecture
-
-### Textual KIS
-
-```mermaid
-flowchart TD
-    Q[KIS query] --> V[SigLIP2 retrieval]
-    Q --> G{Route evidence}
-    G --> P[PE-Core]
-    G --> O[OCR]
-    G --> A[ASR]
-    G --> B[Objects]
-
-    V --> U[Candidate union]
-    P --> U
-    O --> U
-    A --> U
-    B --> U
-
-    U --> F[Conservative rank fusion]
-    F --> X[Video diversity + exact frame mapping]
-    X --> R[Top-K results]
-```
-
-Available search modes:
-
-- **FAST** — SigLIP2 only, minimum latency.
-- **AUTO** — routed multimodal evidence.
-- **DUAL** — SigLIP2 + PE-Core.
-- **PE** — PE-Core semantic rescue.
-
-Captioning is intentionally **off by default**. It is treated as an optional research branch rather than a mandatory online dependency.
-
-### Q&A
-
-Q&A is evidence-first rather than answer-first:
-
-```mermaid
-flowchart LR
-    E[Event description] --> R[Retrieve candidate videos]
-    Q[Question] --> L[Localize answer evidence]
-    R --> L
-    L --> V[Visual evidence]
-    L --> O[OCR evidence]
-    L --> A[ASR evidence]
-    V --> Z[Grounded answer]
-    O --> Z
-    A --> Z
-```
-
-The UI keeps the event description and question separate, exposes the supporting frames/transcript evidence, and allows manual inspection before submission.
-
-### TRAKE
-
-```mermaid
-flowchart TD
-    Q[Temporal query] --> D[Event decomposition]
-    D --> E1[Event 1 retrieval]
-    D --> E2[Event 2 retrieval]
-    D --> EN[Event N retrieval]
-
-    E1 --> C[Candidate video aggregation]
-    E2 --> C
-    EN --> C
-
-    C --> M[Per-video event score matrix]
-    M --> T[DANTE monotonic alignment]
-    T --> S[Semantic peak alternatives]
-    S --> R[Ranked video sequences]
-```
-
-Temporal alignment prioritizes **semantic correctness and event order**. It does not force valid events to be artificially close together in time.
-
----
-
-## Competition UI
-
-Run one local server and switch between the three tasks:
-
-| Page | URL | Main workflow |
-|---|---|---|
-| KIS | `http://127.0.0.1:8000/kis` | Dense image-first result grid |
-| Q&A | `http://127.0.0.1:8000/qa` | Event + question + grounded evidence |
-| TRAKE | `http://127.0.0.1:8000/` | Event sequence + semantic peaks |
-
-KIS is optimized for rapid visual verification:
-
-- full keyframe thumbnails without destructive cropping;
-- single click to inspect;
-- **double click to open the full keyframe**;
-- zoom / pan / previous / next;
-- neighboring-frame context;
-- image-to-image similarity from a selected frame;
-- shortlist / pin workflow;
-- exact original-frame mapping for submission.
-
----
-
-## Performance-oriented design
-
-The runtime is structured around interactive latency:
-
-- persistent SigLIP2 / PE-Core encoders;
-- persistent search indexes;
-- memory-mapped dense feature banks where appropriate;
-- cached query embeddings / reusable query state;
-- sparse object posting lists instead of scanning all detections;
-- persistent OCR / ASR text index;
-- routed multimodal branches instead of running everything on every query;
-- Top-K selection instead of full-corpus sorting when possible;
-- shared KIS / TRAKE retrieval runtime;
-- expensive VLM verification restricted to small candidate sets.
-
-Use the included benchmark scripts to measure the actual competition machine rather than assuming one index/backend is always fastest.
-
----
-
-## Repository layout
-
-```text
-AIC2026/
-├── configs/                 # runtime/model configuration
-├── docs/                    # architecture and research notes
-├── scripts/                 # build, benchmark and launch tools
-├── src/
-│   ├── api/                 # FastAPI backend
-│   ├── common/
-│   ├── retrieval/           # shared dense retrieval runtime
-│   └── tasks/
-│       ├── kis/             # KIS routing, fusion, PE, OCR/ASR, objects
-│       ├── qa/              # evidence-first Q&A
-│       └── trake/           # decomposition + temporal alignment
-├── tests/                   # regression / structural tests
-├── ui/                      # KIS, Q&A and TRAKE frontend
-├── models/                  # local-only model cache placeholder
-└── outputs/                 # local generated outputs
-```
-
----
-
-## Local data
-
-Large AIC data is intentionally excluded from Git.
-
-Expected core paths:
-
-```text
-data/
-├── keyframes/
-├── mapping/
-│   └── map-keyframes/
-├── index_siglip2/
-│   ├── features.npy
-│   ├── metadata.jsonl
-│   └── model_info.json
-├── index_objects/
-├── ocr/
-│   └── ocr.jsonl
-├── asr/
-│   └── asr.jsonl
-└── pecore/
-    ├── pecore_features.npy
-    └── pecore_metadata.jsonl
-```
-
-Prepared runtime indexes are created locally under paths such as:
-
-```text
-data/index_kis_text/
-data/index_pe_core/
-```
-
-PE-Core rows are **never assumed** to have the same ordering as SigLIP2. Import validates and aligns entries by canonical `(video_id, keyframe_id)` before search.
-
----
-
-## Setup
-
-### 1. Create an environment
+Default:
 
 ```powershell
-python -m venv .venv
-.\.venv\Scripts\activate
-python -m pip install -U pip
+$env:SIGLIP_SEARCH_BACKEND="auto"
+$env:PE_SEARCH_BACKEND="auto"
+$env:SIGLIP_DEVICE="auto"
 ```
 
-Install the PyTorch build appropriate for your machine, then:
+Force CUDA text encoding when available:
 
 ```powershell
-pip install -r requirements.txt
-pip install -r requirements-ui.txt
+$env:SIGLIP_DEVICE="cuda"
 ```
 
-### 2. Prepare local indexes
-
-After placing the existing ASR and PE-Core files under `data/`:
+If system RAM is limited:
 
 ```powershell
-python scripts\prepare_competition_runtime.py
+$env:SIGLIP_SEARCH_BACKEND="mmap"
+$env:PE_SEARCH_BACKEND="mmap"
 ```
 
-This step:
-
-1. validates raw ASR and PE-Core files;
-2. safely imports/reorders PE-Core against canonical metadata;
-3. rebuilds the local OCR + ASR text index;
-4. builds sparse object postings;
-5. validates the final runtime indexes.
-
-It **does not regenerate** ASR or PE-Core image embeddings.
-
-If the PE-Core query encoder is not installed yet:
+Warmup controls:
 
 ```powershell
-python scripts\install_pecore_runtime.py
+$env:AIC_WARMUP="1"
+$env:AIC_WARM_PE_TEXT="1"
 ```
 
-### 3. Launch the UI
+Disable PE text warmup on a memory-constrained machine:
 
 ```powershell
-python scripts\run_ui.py
+$env:AIC_WARM_PE_TEXT="0"
 ```
 
-Open:
-
-```text
-KIS    http://127.0.0.1:8000/kis
-Q&A    http://127.0.0.1:8000/qa
-TRAKE  http://127.0.0.1:8000/
-```
-
----
-
-## Validation and benchmarks
-
-Run the regression suite:
-
-```powershell
-pip install -r requirements-dev.txt
-python -m pytest -q
-```
-
-Validate data/index mappings:
-
-```powershell
-python scripts\validate_kis_data.py
-```
-
-Benchmark dense retrieval:
+Benchmark the actual target machine:
 
 ```powershell
 python scripts\benchmark_dense_search.py --features data\index_siglip2\features.npy
 python scripts\benchmark_dense_search.py --features data\index_pe_core\features.npy
-```
-
-Benchmark end-to-end KIS latency:
-
-```powershell
 python scripts\benchmark_kis_latency.py --profile competition --mode fast --repeat 3
 python scripts\benchmark_kis_latency.py --profile competition --mode auto --repeat 3
 ```
 
-Evaluate KIS with real GT when available:
+Use p50/p95 measurements rather than judging performance from one query.
+
+---
+
+# 17. KIS evaluation
+
+The repository does not bundle official hidden ground truth.
+
+Run evaluation against a real JSON/JSONL GT file:
 
 ```powershell
 python scripts\eval_kis.py REAL_GT.json --mode en --profile competition
 ```
 
-Primary competition-oriented ranking checkpoints are:
+Paired Vietnamese/English evaluation:
+
+```powershell
+python scripts\eval_kis.py REAL_GT.json --mode paired --profile competition
+```
+
+The evaluator reports the official-oriented retrieval depths:
 
 ```text
-R@1 · R@5 · R@20 · R@50 · R@100
+R@1
+R@5
+R@20
+R@50
+R@100
+```
+
+For frame-level GT, a hit requires the correct video and an accepted **original frame**, not merely the correct keyframe number.
+
+---
+
+# 18. Useful environment variables
+
+| Variable | Purpose | Default |
+|---|---|---|
+| `OPENAI_API_KEY` | OpenAI-backed translation/decomposition/VLM | unset |
+| `AIC_UI_HOST` | UI bind host | `127.0.0.1` |
+| `AIC_UI_PORT` | UI port | `8000` |
+| `AIC_UI_DEMO` | Run fake-data demo UI | `0` |
+| `AIC_KIS_PROFILE` | KIS runtime profile | `competition` |
+| `SIGLIP_DEVICE` | SigLIP text encoder device | `auto` |
+| `SIGLIP_SEARCH_BACKEND` | SigLIP index backend | `auto` |
+| `PE_SEARCH_BACKEND` | PE dense backend | `auto` |
+| `AIC_WARMUP` | Warm shared runtime on server startup | `1` |
+| `AIC_WARM_PE_TEXT` | Warm PE text encoder | `1` |
+| `AIC_QA_MODEL` | Q&A VLM model | `gpt-4.1` |
+| `TRAKE_OPENAI_MODEL` | TRAKE decomposer model | `gpt-5.6-sol` |
+| `TRAKE_OPENAI_REASONING` | TRAKE decomposition reasoning level | `low` |
+| `TRAKE_DANTE_LAMBDA` | DANTE gap penalty | `0.0` |
+| `QWEN_QUERY_MODEL` | Optional local query model | `Qwen/Qwen3-0.6B` |
+| `ENABLE_QWEN_EXPANSION` | Shared retrieval query expansion switch | `1` |
+
+PowerShell environment variables only persist for the current terminal unless stored permanently.
+
+---
+
+# 19. Project structure
+
+```text
+AIC2026/
+├── configs/                  # Configuration files
+├── data/                     # Local corpus and indexes
+├── docs/                     # Architecture / research / submission notes
+├── models/                   # Local model artifacts if needed
+├── outputs/                  # Runtime results, caches, benchmarks
+├── scripts/                  # Build, run, benchmark, validate, evaluation tools
+├── src/
+│   ├── api/                  # FastAPI server
+│   ├── common/
+│   ├── retrieval/            # Shared dense retrieval engine
+│   └── tasks/
+│       ├── kis/              # Textual KIS
+│       ├── qa/               # Q&A / VQA
+│       └── trake/            # TRAKE temporal retrieval
+├── tests/                    # Regression tests
+├── third_party/              # Optional external runtime packages
+├── ui/                       # HTML/CSS/JS competition UI
+├── requirements.txt
+├── requirements-ui.txt
+├── requirements-ocr.txt
+├── requirements-dev.txt
+└── README.md
 ```
 
 ---
 
-## Important implementation details
+# 20. Updating the project
 
-### Keyframe ID is not frame ID
-
-The competition submission uses the **original video frame ID**. The local mapping CSV is therefore treated as authoritative:
+Current team development branch:
 
 ```text
-n, pts_time, fps, frame_idx
+feature/trake
 ```
 
-- `n` = extracted keyframe number;
-- `frame_idx` = original video frame.
+Update an existing checkout:
 
-The UI avoids silently substituting one for the other.
-
-### Multimodal fusion is conservative
-
-More modalities do not automatically produce a better ranking. Each branch keeps its own provenance and score, and new fusion behavior should be promoted only after GT evaluation.
-
-### Large assets stay local
+```powershell
+git switch feature/trake
+git pull --rebase origin feature/trake
+git lfs pull
+```
 
 Do not commit:
 
-- videos;
-- keyframes;
-- raw model weights;
-- large feature arrays;
-- generated indexes;
-- API keys / `.env` files.
+- API keys or `.env` secrets.
+- Raw videos unless explicitly managed outside normal Git.
+- Keyframes unless intentionally stored with a suitable large-file workflow.
+- Temporary caches, generated outputs, model caches, or local virtual environments.
 
 ---
 
-## Development philosophy
+# 21. Troubleshooting
 
-> **Retrieve fast, inspect fast, submit the correct frame.**
+## `SigLIP2 index not found`
 
-The system is deliberately operator-friendly: strong automatic retrieval narrows the search space, while full-image inspection, temporal context, semantic alternatives and similarity search let the human operator recover difficult cases quickly.
+Example:
 
+```text
+FileNotFoundError: SigLIP2 index not found: ...data/index_siglip2/features.npy
+```
 
+The code is installed but the large retrieval index is missing. Copy or pull the required `data/index_siglip2/` artifacts.
+
+---
+
+## Mapping validation fails
+
+Run:
+
+```powershell
+python scripts\validate_kis_data.py
+```
+
+If it reports missing mapping files/rows, restore:
+
+```text
+data/mapping/map-keyframes/
+```
+
+Do not use unmapped keyframe IDs for final competition submission.
+
+---
+
+## `CUDA out of memory`
+
+Try:
+
+```powershell
+$env:SIGLIP_SEARCH_BACKEND="mmap"
+$env:PE_SEARCH_BACKEND="mmap"
+$env:AIC_WARM_PE_TEXT="0"
+```
+
+Then restart the server.
+
+---
+
+## GPU exists but PyTorch says CUDA is unavailable
+
+Check:
+
+```powershell
+nvidia-smi
+python -c "import torch; print(torch.cuda.is_available())"
+```
+
+Install a PyTorch build compatible with the machine's NVIDIA environment.
+
+---
+
+## PE-Core index exists but PE search is unavailable
+
+Install the query runtime:
+
+```powershell
+python scripts\install_pecore_runtime.py
+```
+
+Then restart the UI.
+
+---
+
+## OCR search returns nothing
+
+Check whether OCR data exists:
+
+```powershell
+Get-ChildItem data\ocr
+```
+
+Rebuild the text side-index:
+
+```powershell
+python scripts\build_kis_text_index.py --auto --replace
+```
+
+Then test:
+
+```powershell
+python scripts\check_kis_ocr.py "YOUR TEXT" --top-k 20
+```
+
+---
+
+## Browser shows old UI after an update
+
+Restart the Python server and hard refresh:
+
+```text
+Ctrl+F5
+```
+
+---
+
+## Port 8000 is already in use
+
+Use another port:
+
+```powershell
+$env:AIC_UI_PORT="8010"
+python scripts\run_ui.py
+```
+
+Then open:
+
+```text
+http://127.0.0.1:8010/kis
+```
+
+---
+
+# 22. Clean-machine quick start checklist
+
+For a new teammate, the shortest full setup is:
+
+```powershell
+# 1. Clone
+git lfs install
+cd E:\Projects
+git clone --branch feature/trake --single-branch https://github.com/Timtimle/AIC2026.git
+cd AIC2026
+git lfs pull
+
+# 2. Python environment
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install --upgrade pip setuptools wheel
+python -m pip install torch
+python -m pip install -r requirements.txt
+python -m pip install -r requirements-ui.txt
+
+# 3. Copy the large AIC data/index artifacts into ./data/
+#    See Section 4 for the exact layout.
+
+# 4. Optional API key for TRAKE / AI Q&A / AUTO Vietnamese translation
+$env:OPENAI_API_KEY="YOUR_API_KEY"
+
+# 5. Prepare indexes
+python scripts\prepare_competition_runtime.py
+
+# 6. Install PE-Core query runtime if requested
+python scripts\install_pecore_runtime.py
+
+# 7. Validate
+python scripts\validate_kis_data.py
+
+# 8. Run
+python scripts\run_ui.py
+```
+
+Then open:
+
+```text
+KIS:   http://127.0.0.1:8000/kis
+Q&A:   http://127.0.0.1:8000/qa
+TRAKE: http://127.0.0.1:8000/
+```
+
+---
+
+# 23. Competition notes
+
+- Keep **FAST** available as the lowest-latency KIS fallback.
+- Use **AUTO** when OCR, ASR, objects, or PE-Core may improve recall.
+- Always inspect the full keyframe before submitting an uncertain candidate.
+- Preserve exact keyframe → original-frame mapping.
+- Use TRAKE semantic peak alternatives to manually correct individual events without rerunning the entire retrieval pipeline.
+- Benchmark on the actual competition workstation before freezing runtime settings.
+- Large offline preprocessing such as OCR, ASR, PE image encoding, and object detection should be completed **before** competition whenever possible.
+
+---
+
+## License / data notice
+
+This repository is application code for the AIC2026 project. Dataset videos, derived competition artifacts, third-party model weights, and APIs remain subject to their respective licenses and competition rules.
