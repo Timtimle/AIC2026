@@ -1,0 +1,11 @@
+torch
+torchvision
+open_clip_torch
+multilingual-clip
+transformers
+faiss-cpu
+opencv-python-headless
+pillow
+numpy
+streamlit
+tqdm
