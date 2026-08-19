@@ -1,0 +1,15 @@
+# AIC2026 - Task 1.2 - Requirements cho may LOCAL (MSI RTX 4060 8GB)
+# KHONG bao gom torch/torchvision/torchaudio - cai rieng theo dung ban CUDA cua may
+# (xem huong dan trong README_LOCAL_SETUP.md)
+
+faiss-cpu
+rank-bm25
+requests
+pandas
+numpy
+pillow
+open_clip_torch
+transformers>=4.46.0
+accelerate
+bitsandbytes>=0.43.0
+qwen-vl-utils
