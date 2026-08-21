@@ -140,3 +140,57 @@ def test_schema_v4_trigram_handles_ocr_word_merging(tmp_path: Path) -> None:
     assert rows
     assert rows[0]["video_id"] == "L30_V028"
     assert rows[0]["text_match_compact_exact"] is True
+
+
+def test_unicode_normalization_preserves_non_latin_scripts() -> None:
+    # Latin/Vietnamese stays accent-insensitive and identifier splitting remains
+    # exactly compatible with the previous behavior.
+    assert normalize_search_text("Huỳnh Thanh Thảo HTV9") == "huynh thanh thao htv 9"
+    # Non-Latin scripts must no longer collapse to the empty string.
+    assert normalize_search_text("東京 テレビ") == "東京 テレビ"
+    assert normalize_search_text("장애인 인터뷰") == "장애인 인터뷰"
+    assert normalize_search_text("Москва 24") == "москва 24"
+
+
+def test_schema_v6_unicode_ocr_is_searchable_with_trigram(tmp_path: Path) -> None:
+    db = tmp_path / "kis_v6.sqlite3"
+    con = sqlite3.connect(db)
+    con.execute(
+        "CREATE TABLE records (id INTEGER PRIMARY KEY, row_index INTEGER NOT NULL, "
+        "video_id TEXT NOT NULL, keyframe_id TEXT, modality TEXT NOT NULL, "
+        "text TEXT NOT NULL, text_norm TEXT NOT NULL, text_compact TEXT NOT NULL, "
+        "timestamp_seconds REAL, start_sec REAL, end_sec REAL)"
+    )
+    con.execute("CREATE TABLE metadata (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
+    con.execute("INSERT INTO metadata VALUES ('schema_version','6')")
+    con.execute(
+        "CREATE VIRTUAL TABLE records_fts USING fts5(text_norm, modality UNINDEXED, "
+        "content='records', content_rowid='id', tokenize='unicode61')"
+    )
+    con.execute(
+        "CREATE VIRTUAL TABLE records_trigram USING fts5(text_compact, modality UNINDEXED, "
+        "content='records', content_rowid='id', tokenize='trigram')"
+    )
+    rows = [
+        (0, "VJP", "001", "東京 テレビ ニュース"),
+        (1, "VKR", "001", "장애인 인터뷰"),
+    ]
+    metadata = []
+    for idx, vid, kid, text in rows:
+        norm = normalize_search_text(text)
+        assert norm
+        con.execute(
+            "INSERT INTO records(row_index,video_id,keyframe_id,modality,text,text_norm,text_compact) "
+            "VALUES (?,?,?,?,?,?,?)",
+            (idx, vid, kid, "ocr", text, norm, norm.replace(" ", "")),
+        )
+        metadata.append({"video_id": vid, "keyframe_id": kid})
+    con.execute("INSERT INTO records_fts(records_fts) VALUES('rebuild')")
+    con.execute("INSERT INTO records_trigram(records_trigram) VALUES('rebuild')")
+    con.commit()
+    con.close()
+
+    index = AuxiliaryTextIndex(tmp_path, str(db), metadata)
+    assert index.schema_version == 6
+    assert any(row["video_id"] == "VJP" for row in index.search_ocr("東京テレビ", top_k=5))
+    assert any(row["video_id"] == "VKR" for row in index.search_ocr("장애인 인터뷰", top_k=5))

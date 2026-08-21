@@ -71,6 +71,22 @@ class KISConfig:
     pe_branch_weight: float = 0.42
     pe_top_k: int = 1200
 
+    # High-confidence temporal-KIS rescue. Some official KIS descriptions span
+    # several ordered states even though submission still requires one frame.
+    # This branch reuses the existing SigLIP2 bank + DANTE and is gated by a
+    # conservative deterministic router; ordinary KIS remains byte-for-byte on
+    # the established ranking path when the router does not fire.
+    use_temporal_kis: bool = False
+    temporal_kis_min_confidence: float = 0.85
+    temporal_kis_max_stages: int = 12
+    temporal_kis_stage_top_k: int = 1000
+    temporal_kis_candidate_video_k: int = 120
+    temporal_kis_global_rescue_videos: int = 40
+    temporal_kis_branch_weight: float = 1.10
+    temporal_kis_frames_per_video: int = 3
+    temporal_kis_dante_candidate_top_k: int = 64
+    temporal_kis_dante_nms_radius: int = 1
+
     # Small local temporal/keyframe refinement inside candidate videos. It only
     # scores neighboring *precomputed keyframes*; it never scans whole videos.
     use_neighbor_refine: bool = False
@@ -81,6 +97,12 @@ class KISConfig:
     # Multimodal rank fusion.
     multimodal_rrf_k: int = 60
     multimodal_agreement_bonus: float = 0.10
+    # Research-only zero-shot mixture: query route + branch agreement can
+    # modestly boost already-enabled modalities. Competition stays fixed until
+    # a real-data ablation accepts the change.
+    use_adaptive_fusion: bool = False
+    adaptive_fusion_max_multiplier: float = 1.35
+    adaptive_fusion_agreement_top_k: int = 100
 
     # Exact AIC keyframe -> original frame mapping.
     mapping_dir: str = "data/mapping/map-keyframes"
@@ -108,6 +130,7 @@ class KISConfig:
                 use_object_branch=False,
                 use_text_index=False,
                 use_pe_core=False,
+                use_temporal_kis=False,
                 use_neighbor_refine=False,
                 max_frames_per_video=3,
             )
@@ -122,6 +145,7 @@ class KISConfig:
                 use_text_index=True,
                 caption_always_on=False,
                 use_pe_core=True,
+                use_temporal_kis=True,
                 use_neighbor_refine=False,
                 max_frames_per_video=3,
             )
@@ -132,7 +156,9 @@ class KISConfig:
                 use_text_index=True,
                 caption_always_on=False,
                 use_pe_core=True,
+                use_temporal_kis=True,
                 use_neighbor_refine=True,
+                use_adaptive_fusion=True,
                 max_frames_per_video=3,
             )
 

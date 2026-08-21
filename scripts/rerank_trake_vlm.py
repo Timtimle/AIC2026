@@ -24,9 +24,9 @@ It DOES NOT modify retrieval, aggregation, DANTE, or existing source files.
 Default backend
 ---------------
 OpenAI Responses API with a vision-capable model.
-Default model: gpt-4.1
+Default model: gpt-5.6-sol
 Override:
-    $env:TRAKE_VLM_MODEL="gpt-4.1"
+    $env:TRAKE_VLM_MODEL="gpt-5.6-sol"
 
 The Responses API accepts multiple input images; the script sends one contact
 sheet per candidate.
@@ -48,7 +48,7 @@ Dry run (build/validate images only, no API call):
 Options:
        --top-k 20
        --refine-top 5
-       --model gpt-4.1
+       --model gpt-5.6-sol
        --no-refine
 """
 
@@ -71,7 +71,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-DEFAULT_MODEL = os.getenv("TRAKE_VLM_MODEL", "gpt-4.1")
+DEFAULT_MODEL = os.getenv("TRAKE_VLM_MODEL", "gpt-5.6-sol")
 DEFAULT_TOP_K = int(os.getenv("TRAKE_VLM_TOP_K", "20"))
 DEFAULT_REFINE_TOP = int(os.getenv("TRAKE_VLM_REFINE_TOP", "5"))
 

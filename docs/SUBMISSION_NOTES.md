@@ -1,10 +1,24 @@
 # Submission notes
 
-The supplied AIC2025 summary establishes the ranking/scoring behavior but explicitly does **not** confirm the exact Codabench ZIP filename, CSV/JSON header or 2026 phase schema.
+The official AIC2026 preliminary-round document now confirms the **answer-line syntax** and the ranking policy:
 
-Therefore this repository does not invent a fake `submission.csv` format.
+- Textual KIS: `<video_id>, <frame_id>`
+- Q&A: `<video_id>, <frame_id>, <answer>`
+- TRAKE: `<video_id>, <frame_id_1>, ..., <frame_id_n>`
+- Up to 100 ranked answers may be submitted for each query.
 
-Internally, every final KIS result preserves:
+The document still does **not** specify a mandatory uploaded filename, CSV header, JSON schema, or ZIP container. Therefore the UI exporter writes **headerless UTF-8 `.txt` answer lists** whose lines follow the official answer syntax exactly; it does not invent a fake Codabench/OJ container schema.
+
+KIS UI behavior:
+
+1. Search results are requested as Top 100 by default.
+2. `Export Top 100` (`E`) preserves the current final ranking.
+3. If the current preview contains fewer than 100 results, the UI refreshes the same query/mode at Top 100 first.
+4. Results without a validated original `frame_id` mapping are never exported.
+5. Files are saved under `answer/`, e.g. `answer/KIS_20260820_012345_ab12cd.txt`.
+6. The file contains no header, comments, query text, keyframe IDs, timestamps, or scores—only official KIS answer lines.
+
+Internally, final KIS results continue to preserve:
 
 ```text
 video_id
@@ -14,4 +28,6 @@ timestamp_seconds
 score/rank
 ```
 
-When AIC2026 publishes a sample submission or exact phase instructions, implement the exporter as a thin adapter over these validated fields and add schema validation before ZIP creation.
+`keyframe_id` must never be submitted in place of the mapped original `frame_id`.
+
+When the AIC2026 platform publishes an explicit upload/sample-file schema, add a second thin packaging adapter around these already-validated answer lines rather than changing retrieval output.

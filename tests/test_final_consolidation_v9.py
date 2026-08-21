@@ -7,7 +7,7 @@ def test_kis_visible_slogan_removed_and_cache_busted():
     html = (ROOT / 'ui' / 'kis.html').read_text(encoding='utf-8')
     assert 'operator-first retrieval' not in html
     assert 'frame-safe submission' not in html
-    assert 'kis-ui-v9-20260818' in html
+    assert 'official-submission-v8-20260820' in html
 
 
 def test_kis_image_first_full_frame_contract():
@@ -26,7 +26,7 @@ def test_kis_image_first_full_frame_contract():
 
 def test_trake_v5_semantic_peak_controller_preserved():
     js = (ROOT / 'ui' / 'app.js').read_text(encoding='utf-8')
-    assert "trake-ui-v5.1-2026-08-18" in js
+    assert "trake-ui-v9-exact-export-job-2026-08-20" in js
     assert 'data-semantic-peak="1"' in js
     assert 'SINGLE CLICK = SELECT' in js
     assert 'DOUBLE CLICK = OPEN' in js

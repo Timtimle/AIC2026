@@ -92,6 +92,7 @@ def merge_global_siglip_rescue(
     retrieval: Any,
     query: str,
     candidates: list[dict[str, Any]],
+    precomputed_scores: np.ndarray | None = None,
     n_events: int,
     rescue_k: int = 30,
     rescue_coverage_ratio: float = 1.0,
@@ -115,7 +116,17 @@ def merge_global_siglip_rescue(
         min(1.0, float(rescue_coverage_ratio)),
     )
 
-    scores = _score_full_query(retrieval, query)
+    if precomputed_scores is None:
+        scores = _score_full_query(retrieval, query)
+        score_source = "dedicated_siglip_pass"
+    else:
+        scores = np.asarray(precomputed_scores, dtype=np.float32)
+        if scores.ndim != 1 or scores.shape[0] != len(retrieval.siglip.metadata):
+            raise ValueError(
+                f"precomputed global rescue scores shape={scores.shape} does not match "
+                f"metadata rows={len(retrieval.siglip.metadata)}"
+            )
+        score_source = "event_batch_reuse"
     global_rows = _top_unique_videos(
         retrieval,
         scores,
@@ -181,4 +192,5 @@ def merge_global_siglip_rescue(
         "overlap_candidates": overlap,
         "elapsed_seconds": elapsed,
         "top_global_videos": global_rows,
+        "score_source": score_source,
     }

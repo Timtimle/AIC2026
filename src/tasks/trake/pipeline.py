@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import sys
 import time
+import threading
 from pathlib import Path
 from typing import Any
 
@@ -36,6 +37,7 @@ class TrakePipeline:
         self.config = config or TrakeConfig.from_env()
         self.decomposer = TrakeDecomposer(self.retrieval)
         self.event_retriever = EventRetriever(self.retrieval, self.config)
+        self._run_lock = threading.Lock()
         self.video_frames = VideoFrameIndex(self.retrieval.siglip.metadata)
 
     def _semantic_alternatives(
@@ -106,6 +108,18 @@ class TrakePipeline:
         return output
 
     def run(self, query: str, *, mode: str = "deep") -> dict[str, Any]:
+        """Run one TRAKE request with request-local consistency.
+
+        EventRetriever/TrakeMultimodalEvidence retain diagnostic arrays for the
+        current request. The UI has two workers, so concurrent TRAKE calls could
+        otherwise overwrite those arrays between scoring and output assembly.
+        Serializing one TRAKE pipeline instance prevents cross-request evidence
+        leakage while KIS remains independently executable.
+        """
+        with self._run_lock:
+            return self._run_once(query, mode=mode)
+
+    def _run_once(self, query: str, *, mode: str = "deep") -> dict[str, Any]:
         mode = str(mode or "deep").strip().lower()
         if mode not in {"fast", "deep"}:
             raise ValueError("TRAKE mode must be fast or deep")
@@ -116,8 +130,15 @@ class TrakePipeline:
         decomposition = self.decomposer.decompose(query)
         timing["decomposition"] = time.perf_counter() - start
 
+        __decomp_dict = decomposition.to_dict()
+        __rescue_query = str(__decomp_dict.get("query_english") or query)
+        __reuse_global_rescue = bool(getattr(self.config, "use_global_siglip_rescue", False))
+
         start = time.perf_counter()
-        event_scores = self.event_retriever.compute_score_matrix(decomposition.events)
+        event_scores = self.event_retriever.compute_score_matrix(
+            decomposition.events,
+            global_query=__rescue_query if __reuse_global_rescue else None,
+        )
         timing["event_score_matrix"] = time.perf_counter() - start
 
         start = time.perf_counter()
@@ -141,15 +162,11 @@ class TrakePipeline:
         if getattr(self.config, "use_global_siglip_rescue", False):
             from .global_rescue import merge_global_siglip_rescue
 
-            __decomp_dict = decomposition.to_dict()
-            __rescue_query = str(
-                __decomp_dict.get("query_english")
-                or query
-            )
             candidates, __global_rescue_meta = merge_global_siglip_rescue(
                 retrieval=self.retrieval,
                 query=__rescue_query,
                 candidates=candidates,
+                precomputed_scores=self.event_retriever.last_global_query_scores,
                 n_events=len(decomposition.events),
                 rescue_k=getattr(
                     self.config,
@@ -244,6 +261,11 @@ class TrakePipeline:
             ),
             reverse=True,
         )
+        # Preserve a same-run DANTE tail for submission export.  The normal
+        # operator UI and VLM path keep their configured final_video_k, but
+        # export can append additional candidates from THIS EXACT run instead
+        # of rerunning a nondeterministic decomposition/VLM pipeline.
+        __aligned_export_tail = list(aligned_results[:100])
         aligned_results = aligned_results[: self.config.final_video_k]
         timing["dante"] = time.perf_counter() - start
         timing["total"] = time.perf_counter() - total_start
@@ -279,6 +301,7 @@ class TrakePipeline:
                 decomposition=decomposition.to_dict(),
                 results=aligned_results,
                 config=self.config,
+                metadata=self.retrieval.siglip.metadata,
             )
 
         # TRAKE_DANTE_TOP3_SAFETY_V1
@@ -369,6 +392,29 @@ class TrakePipeline:
 
             __vlm_results = __deduped_results
 
+        # Build a rank-preserving export list from this exact search run.
+        # 1) Keep the final operator-visible VLM/DANTE ordering exactly.
+        # 2) Append the remaining same-run DANTE candidates as the tail.
+        # This guarantees that displayed #1/#2/... never disappear merely
+        # because the user pressed Export.
+        __export_results: list[dict[str, Any]] = []
+        __export_seen: set[str] = set()
+
+        def __export_vid(item: dict[str, Any]) -> str:
+            value = str(item.get("video_id") or "").strip()
+            if value.lower().endswith(".mp4"):
+                value = value[:-4]
+            return value
+
+        for __item in list(__vlm_results or []) + list(__aligned_export_tail):
+            __id = __export_vid(__item)
+            if not __id or __id in __export_seen:
+                continue
+            __export_seen.add(__id)
+            __export_results.append(__item)
+            if len(__export_results) >= 100:
+                break
+
         # TRAKE_FINAL_OUTPUT_TIMING_V4
         timing["core_total"] = timing["total"]
         timing["vlm_rerank"] = float(
@@ -405,6 +451,10 @@ class TrakePipeline:
             "candidate_videos": candidates,
             "global_siglip_rescue": __global_rescue_meta,
             "results": __vlm_results,
+            # Hidden/operator export payload from the same execution.  The
+            # server normalizes this independently for CSV export; the normal
+            # UI still consumes only ``results``.
+            "export_results": __export_results,
             "timing_seconds": timing,
         }
 

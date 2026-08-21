@@ -1,0 +1,72 @@
+{
+  "baseline_snapshot_fingerprint": "canonical-json-v1:sha256:49b76085cb245ca93caf25d57acb48af28ff05f6e513898d6fde0077e4c5b9c3",
+  "candidate_snapshot_fingerprint": "canonical-json-v1:sha256:f3c6d635fa08ce56f1f32b6d13c473cba3780964b4f2e15163924f8c4a5d833f",
+  "compatibility": [
+    {
+      "baseline": "aic2026-eval-snapshot/v1",
+      "candidate": "aic2026-eval-snapshot/v1",
+      "compatible": true,
+      "field": "schema_version"
+    },
+    {
+      "baseline": "aic2026-local-regression-v1",
+      "candidate": "aic2026-local-regression-v1",
+      "compatible": true,
+      "field": "suite_id"
+    },
+    {
+      "baseline": "canonical-json-v1:sha256:435d652341ce6b2ee599767b6752ab4ac743b83d5d910cf8a9b7d8be0ff2da25",
+      "candidate": "canonical-json-v1:sha256:702c8d4f9a28e0027b3cbe9fa0d55e7b0cd7298bb2fa182d4ba0fdcd2800aaea",
+      "compatible": false,
+      "field": "workload"
+    },
+    {
+      "baseline": "canonical-json-v1:sha256:4a4579813838b879690c796805e92f59fc0c1ef3e1f0dbf7adbd437559e360c7",
+      "candidate": "canonical-json-v1:sha256:e3cd7ad66f87381996937e4eb8cd57092629372fa7e1c59a99b2848cdbf93af6",
+      "compatible": false,
+      "field": "protocol"
+    },
+    {
+      "baseline": "canonical-json-v1:sha256:61327f3c02df8c68d4e6cc4bcf7abde3b30d5874763ffaa7844b22f3b36d7e1d",
+      "candidate": "canonical-json-v1:sha256:61327f3c02df8c68d4e6cc4bcf7abde3b30d5874763ffaa7844b22f3b36d7e1d",
+      "compatible": true,
+      "field": "dataset"
+    }
+  ],
+  "errors": {
+    "comparisons": []
+  },
+  "exit_code": 3,
+  "latency": {
+    "comparisons": [],
+    "skipped": []
+  },
+  "quality": {
+    "comparisons": []
+  },
+  "reason": "workload, protocol, or retrieval artifacts differ",
+  "regressions": [],
+  "schema_version": "aic2026-eval-gate-report/v1",
+  "snapshot_integrity": [
+    {
+      "recomputed": "canonical-json-v1:sha256:49b76085cb245ca93caf25d57acb48af28ff05f6e513898d6fde0077e4c5b9c3",
+      "snapshot": "baseline",
+      "stored": "canonical-json-v1:sha256:49b76085cb245ca93caf25d57acb48af28ff05f6e513898d6fde0077e4c5b9c3",
+      "valid": true
+    },
+    {
+      "recomputed": "canonical-json-v1:sha256:f3c6d635fa08ce56f1f32b6d13c473cba3780964b4f2e15163924f8c4a5d833f",
+      "snapshot": "candidate",
+      "stored": "canonical-json-v1:sha256:f3c6d635fa08ce56f1f32b6d13c473cba3780964b4f2e15163924f8c4a5d833f",
+      "valid": true
+    }
+  ],
+  "status": "INCOMPARABLE",
+  "system_deltas": {
+    "environment_changed": false,
+    "indexes_changed": false,
+    "models_changed": true
+  },
+  "waivers_applied": [],
+  "waivers_rejected": []
+}

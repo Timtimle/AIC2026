@@ -4,9 +4,9 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
   <title>AIC2026 KIS</title>
-  <link rel="stylesheet" href="/assets/styles.css?v=kis-ui-v9-20260818" />
+  <link rel="stylesheet" href="/assets/styles.css?v=official-submission-v8-20260820" />
 </head>
-<body class="kis-body">
+<body class="kis-body" data-kis-build="official-submission-v8-20260820">
   <div id="kis-app" class="kis-shell kis-vbs-shell">
     <header class="kis-topbar kis-vbs-topbar">
       <div class="kis-brand-block">
@@ -16,6 +16,8 @@
       <div class="kis-top-actions">
         <button id="kis-new-tab" class="kis-icon-action" title="New search (Ctrl+L)">＋</button>
         <button id="kis-help" class="kis-icon-action" title="Keyboard shortcuts (?)">?</button>
+        <button id="kis-export-top100" type="button" class="kis-export-topbar" title="Fresh ranked Top 100 → answer/KIS_*.txt (Alt+E)">Export Top 100 <kbd>Alt+E</kbd></button>
+        <span id="kis-export-state" class="kis-export-state" aria-live="polite"></span>
         <a class="kis-link" href="/qa">Q&amp;A</a>
         <a class="kis-link" href="/">TRAKE</a>
         <div id="kis-engine" class="engine"><span class="dot"></span><span>checking</span></div>
@@ -37,7 +39,7 @@
           <option value="pe">PE rescue</option>
         </select>
         <select id="kis-limit" class="kis-compact-select" title="Returned frames">
-          <option>20</option><option>30</option><option selected>50</option><option>100</option>
+          <option>20</option><option>30</option><option>50</option><option selected>100</option>
         </select>
         <button id="kis-search" class="btn primary kis-search-btn">Search <kbd>Enter</kbd></button>
         <button id="kis-clear" class="btn secondary">Clear</button>
@@ -151,6 +153,7 @@
         <kbd>J / ↓</kbd><span>Next result</span>
         <kbd>K / ↑</kbd><span>Previous result</span>
         <kbd>C</kbd><span>Copy selected <code>video_id,frame_id</code></span>
+        <kbd>E</kbd><span>Export fresh ranked Top 100 to <code>answer/</code> (Alt+E)</span>
         <kbd>P</kbd><span>Pin / unpin selected</span>
         <kbd>V</kbd><span>Open video near selected timestamp</span>
         <kbd>S</kbd><span>Image-to-image similarity from selected frame</span>
@@ -163,6 +166,6 @@
   </div>
 
   <div id="kis-toast" class="kis-toast hidden"></div>
-  <script src="/assets/kis.js?v=kis-ui-v9-20260818"></script>
+  <script src="/assets/kis.js?v=official-submission-v8-20260820"></script>
 </body>
 </html>

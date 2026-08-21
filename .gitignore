@@ -73,3 +73,7 @@ checkpoints/
 __pycache__/
 *.pyc
 .pytest_cache/
+
+# Competition answer exports
+answer/*.txt
+!answer/.gitkeep

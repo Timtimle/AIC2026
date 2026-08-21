@@ -1111,3 +1111,11 @@ TRAKE: http://127.0.0.1:8000/
 ## License / data notice
 
 This repository is application code for the AIC2026 project. Dataset videos, derived competition artifacts, third-party model weights, and APIs remain subject to their respective licenses and competition rules.
+
+
+## Research / paper track
+
+- `docs/CODEX_PROGRESS_AND_RESEARCH_V2.md` — measured Codex progress vs baseline and Research-V2 changes.
+- `docs/RESEARCH_ROADMAP_20260818.md` — external-research-driven experiment and paper roadmap.
+- `scripts/run_research_validation.ps1` — safe real-machine validation/ablation runner.
+

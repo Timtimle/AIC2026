@@ -1,0 +1,1974 @@
+{
+  "artifacts": {
+    "dataset": {
+      "fingerprint": "canonical-json-v1:sha256:61327f3c02df8c68d4e6cc4bcf7abde3b30d5874763ffaa7844b22f3b36d7e1d",
+      "inventory": {
+        "asr_source": {
+          "exists": true,
+          "full_content_sha256": "5141af58a9d11c10ddb1ad3ef43c0d2c3c5502c458e7b427d83b0e103388c4ae",
+          "kind": "file",
+          "size_bytes": 11829853
+        },
+        "frame_mapping": {
+          "exists": true,
+          "file_count": 873,
+          "full_content_sha256": "12c334f15a2151d0108a736823179eac90e0c7ce99c8dba0cbfc2b1e5bec0c15",
+          "kind": "directory",
+          "size_bytes": 3798514
+        },
+        "ground_truth_fingerprint": "bd3c1ac7af6495e3b0c4c3857b0d59c3df38d08b5636ace3e0897d444d7cae30",
+        "identity_version": "aic2026-full-content-identity/v1",
+        "ocr_source": {
+          "exists": true,
+          "full_content_sha256": "d01fea35ac5209c88d1c0ae13f53e8da230fcdff0f8e54d940db3c7959bd17fa",
+          "kind": "file",
+          "size_bytes": 119880657
+        }
+      }
+    },
+    "indexes": {
+      "fingerprint": "canonical-json-v1:sha256:c4ead622baf6d8e2d135c8c29a41778091f97f26bc7fb42982a771009409df7b",
+      "inventory": {
+        "combined_fingerprint_sha256": "84e037b6988b616593dbff5110e60ad245f0bde0d38ece9d0db5751672e4931e",
+        "kis_text": {
+          "exists": true,
+          "kind": "file",
+          "sample_sha256": "764c8ced1ac780db5f313be3b5bf4e927e449ad9901d6dd9c9e89c53fcc52bcd",
+          "size_bytes": 163115008
+        },
+        "objects": {
+          "content_signature_sha256": "9fa3bcc71deadfd82e54b3fa9fbff4afb19dbc2d8255f22cc7ed1e661569ebb5",
+          "exists": true,
+          "file_count": 12,
+          "kind": "directory",
+          "size_bytes": 39842069
+        },
+        "ocr_completeness": {
+          "all_source_frames_indexed": false,
+          "all_text_bearing_source_frames_indexed": false,
+          "audit_completed": true,
+          "complete": false,
+          "expected_ocr_frame_records": 177321,
+          "extra_index_frames": 0,
+          "index_coverage_of_all_source_frames": 0.9485734910134728,
+          "index_coverage_of_text_bearing_frames": 0.9973909227831739,
+          "index_path": "E:\\Projects\\AIC2026\\AIC2026\\data\\index_kis_text\\kis_text.sqlite3",
+          "indexed_modalities": {
+            "asr": {
+              "distinct_siglip_rows": 14864,
+              "records": 14864
+            },
+            "ocr": {
+              "distinct_siglip_rows": 168202,
+              "records": 168202
+            }
+          },
+          "indexed_ocr_records": 168202,
+          "indexed_unique_ocr_frames": 168202,
+          "interpretation": "The text index contains text-bearing OCR frames only; all-frame completeness is reported separately and is not inferred from model_info.json.",
+          "missing_source_frames_in_index": 9119,
+          "missing_text_bearing_source_frames_in_index": 440,
+          "records_fts_rows": 183066,
+          "records_trigram_rows": 183066,
+          "source_has_text_records": 168642,
+          "source_matches_expected": true,
+          "source_nonempty_text_records": 168642,
+          "source_parse_errors": 0,
+          "source_path": "E:\\Projects\\AIC2026\\AIC2026\\data\\ocr\\ocr.jsonl",
+          "source_records": 177321,
+          "source_unique_frames": 177321,
+          "source_valid_records": 177321,
+          "text_bearing_index_complete": false,
+          "text_index_contains_all_expected_ocr_frame_records": false
+        },
+        "pe_core": {
+          "content_signature_sha256": "717e7f51de0cbbb5b2112baa1b2fc4d0a0eba5456a0ee09a1fe46e15885dc055",
+          "exists": true,
+          "file_count": 3,
+          "kind": "directory",
+          "size_bytes": 386076912
+        },
+        "siglip": {
+          "content_signature_sha256": "a78287697017cfb83052370b385ae4f1a482bf6568b8275f4b8560cd44b53d38",
+          "exists": true,
+          "file_count": 3,
+          "kind": "directory",
+          "size_bytes": 567652880
+        }
+      }
+    },
+    "models": {
+      "fingerprint": "canonical-json-v1:sha256:0795064a182c717c6bfb38ab237a41e16492a8679696c97cde0f5dba53961810",
+      "inventory": {
+        "kis_text": {
+          "compact_index": "space-free normalized text with FTS5 trigram tokenizer",
+          "modalities": {
+            "asr": 14864,
+            "caption": 0,
+            "ocr": 168202
+          },
+          "normalization": "NFKD + strip accents + đ->d + lowercase + split alpha/digit boundaries + alnum",
+          "records": 183066,
+          "siglip_rows": 177321,
+          "skipped_unmapped": 0,
+          "source_files": [
+            "E:\\Projects\\AIC2026\\AIC2026\\data\\ocr\\ocr.jsonl",
+            "E:\\Projects\\AIC2026\\AIC2026\\data\\ocr\\ocr_errors.jsonl",
+            "E:\\Projects\\AIC2026\\AIC2026\\data\\asr\\asr.jsonl"
+          ],
+          "timestamp_provenance": "schema v5 stores timestamp_seconds/start_sec/end_sec; ASR start_sec+end_sec maps by midpoint",
+          "version": 5
+        },
+        "objects": {
+          "aligned_to": "data\\index_siglip2\\metadata.jsonl",
+          "detections_after_nms": 2448333,
+          "detections_after_score_filter_before_nms": 2449887,
+          "malformed_rows_or_files": 0,
+          "max_instances_per_class": 32,
+          "min_score": 0.12,
+          "missing_object_files": 0,
+          "num_classes": 550,
+          "num_detections": 2448333,
+          "num_frames": 177321,
+          "object_root": "data\\objects\\objects",
+          "per_class_nms_iou": 0.75,
+          "storage": {
+            "boxes": "boxes.npy",
+            "class_ids": "class_ids.npy",
+            "classes": "classes.json",
+            "offsets": "offsets.npy",
+            "scores": "scores.npy"
+          },
+          "version": "object-index-v1-2026-08-10"
+        },
+        "pe_core": {
+          "alignment_report": {
+            "canonical_rows": 177321,
+            "duplicate_canonical": 0,
+            "duplicate_pe": 0,
+            "extra_in_pe": 0,
+            "first_extra": [],
+            "first_missing": [],
+            "matched": 177321,
+            "missing_in_pe": 0,
+            "order_mismatch_rows": 0,
+            "pe_rows": 177321
+          },
+          "alignment_verified": true,
+          "canonical_metadata": "E:\\Projects\\AIC2026\\AIC2026\\data\\index_siglip2\\metadata.jsonl",
+          "complete": true,
+          "dtype": "float16",
+          "elapsed_seconds": 2.85,
+          "embedding_dim": 1024,
+          "model_name": "PE-Core-L14-336",
+          "raw_features": "E:\\Projects\\AIC2026\\AIC2026\\data\\pecore\\pecore_features.npy",
+          "raw_metadata": "E:\\Projects\\AIC2026\\AIC2026\\data\\pecore\\pecore_metadata.jsonl",
+          "rows": 177321,
+          "sample_norm_max": 1.0000865459442139,
+          "sample_norm_mean": 1.000000238418579,
+          "sample_norm_min": 0.9998947381973267,
+          "version": 2
+        },
+        "runtime": {},
+        "siglip": {
+          "dtype": "float16",
+          "feature_dimension": 1536,
+          "model_id": "hf-hub:timm/ViT-gopt-16-SigLIP2-384",
+          "normalized": true,
+          "total_vectors": 177321
+        }
+      }
+    }
+  },
+  "created_at_utc": "2026-08-20T10:33:47.701683+00:00",
+  "environment": {
+    "fingerprint": "canonical-json-v1:sha256:45df3f54ea525260fc2c2e6486cc19bd2719c9d3bdcb727919f35d92c08e85ee",
+    "inventory": {
+      "cpu_logical_count": 12,
+      "gpu": {
+        "available": true,
+        "capability": [
+          7,
+          5
+        ],
+        "index": 0,
+        "name": "NVIDIA GeForce GTX 1650",
+        "torch_cuda": "11.8",
+        "total_memory_bytes": 4294639616
+      },
+      "machine": "AMD64",
+      "memory_bytes": 16487870464,
+      "packages": {
+        "numpy": "2.1.2",
+        "openai": "2.53.0",
+        "pillow": "11.0.0",
+        "scipy": "1.15.2",
+        "timm": "1.0.15",
+        "torch": "2.7.1+cu118"
+      },
+      "platform": "Windows-10-10.0.26200-SP0",
+      "processor": "AMD64 Family 25 Model 80 Stepping 0, AuthenticAMD",
+      "python": "3.11.0 (main, Oct 24 2022, 18:26:48) [MSC v.1933 64 bit (AMD64)]",
+      "release": "10",
+      "system": "Windows"
+    }
+  },
+  "metadata": {
+    "data_layout_signatures": {
+      "asr_source": {
+        "exists": true,
+        "kind": "file",
+        "mtime_utc": "2026-08-17T16:24:26.781723+00:00",
+        "path": "E:\\Projects\\AIC2026\\AIC2026\\data\\asr\\asr.jsonl",
+        "sample_sha256": "bc1c0dfb9cd30b526305812b535b2b1b03ea488c40c99af0fad6f0d3e8d20239",
+        "size_bytes": 11829853
+      },
+      "fingerprint_sha256": "5cb874f4b701633a3e76cad091c355004800496b4608c0b30c180b08e3b693a9",
+      "kis_text": {
+        "exists": true,
+        "kind": "file",
+        "mtime_utc": "2026-08-18T07:26:18.030242+00:00",
+        "path": "E:\\Projects\\AIC2026\\AIC2026\\data\\index_kis_text\\kis_text.sqlite3",
+        "sample_sha256": "764c8ced1ac780db5f313be3b5bf4e927e449ad9901d6dd9c9e89c53fcc52bcd",
+        "size_bytes": 163115008
+      },
+      "mapping": {
+        "content_signature_sha256": "cd5c3c7384fec5fae76732dfc41d0654876aece0d2846ab5dc8a5041296c0ea9",
+        "exists": true,
+        "file_count": 873,
+        "kind": "directory",
+        "latest_mtime_utc": "2025-08-15T12:15:15+00:00",
+        "path": "E:\\Projects\\AIC2026\\AIC2026\\data\\mapping\\map-keyframes",
+        "size_bytes": 3798514
+      },
+      "objects": {
+        "content_signature_sha256": "9fa3bcc71deadfd82e54b3fa9fbff4afb19dbc2d8255f22cc7ed1e661569ebb5",
+        "exists": true,
+        "file_count": 12,
+        "kind": "directory",
+        "latest_mtime_utc": "2026-08-17T19:39:31.732117+00:00",
+        "path": "E:\\Projects\\AIC2026\\AIC2026\\data\\index_objects",
+        "size_bytes": 39842069
+      },
+      "ocr_source": {
+        "exists": true,
+        "kind": "file",
+        "mtime_utc": "2026-08-16T18:44:32+00:00",
+        "path": "E:\\Projects\\AIC2026\\AIC2026\\data\\ocr\\ocr.jsonl",
+        "sample_sha256": "13e56d8a07956394f71908ca27367efa2ada1534e98080f78067f36d7db3e937",
+        "size_bytes": 119880657
+      },
+      "pe_core": {
+        "content_signature_sha256": "717e7f51de0cbbb5b2112baa1b2fc4d0a0eba5456a0ee09a1fe46e15885dc055",
+        "exists": true,
+        "file_count": 3,
+        "kind": "directory",
+        "latest_mtime_utc": "2026-08-17T19:39:13.922132+00:00",
+        "path": "E:\\Projects\\AIC2026\\AIC2026\\data\\index_pe_core",
+        "size_bytes": 386076912
+      },
+      "siglip": {
+        "content_signature_sha256": "a78287697017cfb83052370b385ae4f1a482bf6568b8275f4b8560cd44b53d38",
+        "exists": true,
+        "file_count": 3,
+        "kind": "directory",
+        "latest_mtime_utc": "2026-08-16T05:59:03.516153+00:00",
+        "path": "E:\\Projects\\AIC2026\\AIC2026\\data\\index_siglip2",
+        "size_bytes": 567652880
+      }
+    },
+    "fatal_error": "OpenAIError: Missing credentials. Please pass an `api_key`, `workload_identity`, `admin_api_key`, or set the `OPENAI_API_KEY` or `OPENAI_ADMIN_KEY` environment variable.",
+    "git": {
+      "available": true,
+      "branch": "codex/optimization",
+      "commit": "d433e7a0fadf9beab11ba50fd8e23339c780eef4",
+      "dirty": true,
+      "status_lines": [
+        "M .gitignore",
+        " M README.md",
+        " M docs/SUBMISSION_NOTES.md",
+        " M scripts/build_kis_text_index.py",
+        " M scripts/eval_kis.py",
+        " M scripts/eval_trake_vlm_batch.py",
+        " M scripts/eval_trake_vlm_benchmark24.py",
+        " M scripts/install_trake_vlm_pipeline.py",
+        " M scripts/rerank_trake_vlm.py",
+        " M scripts/run_ui.py",
+        " M scripts/validate_kis_data.py",
+        " M src/api/server.py",
+        " M src/retrieval/engine.py",
+        " M src/retrieval/siglip.py",
+        " M src/tasks/kis/config.py",
+        " M src/tasks/kis/fusion.py",
+        " M src/tasks/kis/object_branch.py",
+        " M src/tasks/kis/pe_backend.py",
+        " M src/tasks/kis/pipeline.py",
+        " M src/tasks/kis/routing.py",
+        " M src/tasks/kis/text_index.py",
+        " M src/tasks/kis/text_utils.py",
+        " M src/tasks/qa/pipeline.py",
+        " M src/tasks/trake/config.py",
+        " M src/tasks/trake/decomposer.py",
+        " M src/tasks/trake/event_retrieval.py",
+        " M src/tasks/trake/global_rescue.py",
+        " M src/tasks/trake/multimodal.py",
+        " M src/tasks/trake/pipeline.py",
+        " M src/tasks/trake/vlm_reranker.py",
+        " M tests/test_final_consolidation_v9.py",
+        " M tests/test_kis_fusion.py",
+        " M tests/test_kis_ocr_generalized.py",
+        " M tests/test_kis_routing.py",
+        " M tests/test_qa_pipeline.py",
+        " M tests/test_trake_global_rescue.py",
+        " M tests/test_ui_inspection_contract.py",
+        " ? third_party/perception_models",
+        " M ui/app.js",
+        " M ui/index.html",
+        " M ui/kis.html",
+        " M ui/kis.js",
+        " M ui/qa.html",
+        " M ui/qa.js",
+        " M ui/styles.css",
+        "?? APPLY.txt",
+        "?? APPLY_AIC2026_TEMPORAL_KIS_MAX_V1.txt",
+        "?? APPLY_AIC2026_V10_N_EVENT_GPT56.txt",
+        "?? APPLY_EXPORT_CSV_V4.txt",
+        "?? APPLY_EXPORT_SAME_RUN_V6.txt",
+        "?? APPLY_KIS_EXPORT_V6.txt",
+        "?? APPLY_QA_MULTILINE_CSV_V7.txt",
+        "?? APPLY_QA_TRAKE_EXPORT.txt",
+        "?? APPLY_QA_TRAKE_EXPORT_V3.txt",
+        "?? APPLY_QA_TRAKE_TOP100_V5.txt",
+        "?? APPLY_TRAKE_EXPORT_V9_EXACT_JOB.txt",
+        "?? KIS_EXPORT_V6_REPORT.txt",
+        "?? answer/.gitkeep",
+        "?? answer/csv/submission/query-p1-1-kis.csv",
+        "?? answer/csv/submission/query-p1-10-kis.csv",
+        "?? answer/csv/submission/query-p1-11-kis.csv",
+        "?? answer/csv/submission/query-p1-12-kis.csv",
+        "?? answer/csv/submission/query-p1-13-kis.csv",
+        "?? answer/csv/submission/query-p1-14-kis.csv",
+        "?? answer/csv/submission/query-p1-15-qa.csv",
+        "?? answer/csv/submission/query-p1-16-trake.csv",
+        "?? answer/csv/submission/query-p1-17-kis.csv",
+        "?? answer/csv/submission/query-p1-18-trake.csv",
+        "?? answer/csv/submission/query-p1-19-qa.csv",
+        "?? answer/csv/submission/query-p1-2-kis.csv",
+        "?? answer/csv/submission/query-p1-20-kis.csv",
+        "?? answer/csv/submission/query-p1-21-kis.csv",
+        "?? answer/csv/submission/query-p1-22-qa.csv",
+        "?? answer/csv/submission/query-p1-23-kis.csv",
+        "?? answer/csv/submission/query-p1-24-kis.csv",
+        "?? answer/csv/submission/query-p1-25-kis.csv",
+        "?? answer/csv/submission/query-p1-4-trake.csv",
+        "?? answer/csv/submission/query-p1-5-kis.csv",
+        "?? answer/csv/submission/query-p1-6-kis.csv",
+        "?? answer/csv/submission/query-p1-7-kis.csv",
+        "?? answer/csv/submission/query-p1-8-kis.csv",
+        "?? answer/csv/submission/query-p1-9-kis.csv",
+        "?? answer/query-16-trake.csv",
+        "?? answer/query-18-trake.csv",
+        "?? answer/query-4-trake.csv",
+        "?? answer/query-p1-1-kis.csv",
+        "?? answer/query-p1-10-kis.csv",
+        "?? answer/query-p1-11-kis.csv",
+        "?? answer/query-p1-12-kis.csv",
+        "?? answer/query-p1-13-kis.csv",
+        "?? answer/query-p1-14-kis.csv",
+        "?? answer/query-p1-15-qa.csv",
+        "?? answer/query-p1-17-kis.csv",
+        "?? answer/query-p1-19-qa.csv",
+        "?? answer/query-p1-2-kis.csv",
+        "?? answer/query-p1-20-kis.csv",
+        "?? answer/query-p1-21-kis.csv",
+        "?? answer/query-p1-22-qa.csv",
+        "?? answer/query-p1-23-kis.csv",
+        "?? answer/query-p1-24-kis.csv",
+        "?? answer/query-p1-25-kis.csv",
+        "?? answer/query-p1-5-kis.csv",
+        "?? answer/query-p1-6-kis.csv",
+        "?? answer/query-p1-7-kis.csv",
+        "?? answer/query-p1-8-kis.csv",
+        "?? answer/query-p1-9-kis.csv",
+        "?? answer/submission/query-16-trake.csv",
+        "?? answer/submission/query-18-trake.csv",
+        "?? answer/submission/query-4-trake.csv",
+        "?? answer/submission/query-p1-1-kis.csv",
+        "?? answer/submission/query-p1-10-kis.csv",
+        "?? answer/submission/query-p1-11-kis.csv",
+        "?? answer/submission/query-p1-12-kis.csv",
+        "?? answer/submission/query-p1-13-kis.csv",
+        "?? answer/submission/query-p1-14-kis.csv",
+        "?? answer/submission/query-p1-15-qa.csv",
+        "?? answer/submission/query-p1-17-kis.csv",
+        "?? answer/submission/query-p1-19-qa.csv",
+        "?? answer/submission/query-p1-2-kis.csv",
+        "?? answer/submission/query-p1-20-kis.csv",
+        "?? answer/submission/query-p1-21-kis.csv",
+        "?? answer/submission/query-p1-22-qa.csv",
+        "?? answer/submission/query-p1-23-kis.csv",
+        "?? answer/submission/query-p1-24-kis.csv",
+        "?? answer/submission/query-p1-25-kis.csv",
+        "?? answer/submission/query-p1-5-kis.csv",
+        "?? answer/submission/query-p1-6-kis.csv",
+        "?? answer/submission/query-p1-7-kis.csv",
+        "?? answer/submission/query-p1-8-kis.csv",
+        "?? answer/submission/query-p1-9-kis.csv",
+        "?? answer/tmp/query-p1-1-kis.txt.txt",
+        "?? answer/tmp/query-p1-10-kis.txt",
+        "?? answer/tmp/query-p1-11-kis.txt",
+        "?? answer/tmp/query-p1-12-kis.txt",
+        "?? answer/tmp/query-p1-13-kis.txt",
+        "?? answer/tmp/query-p1-14-kis.txt",
+        "?? answer/tmp/query-p1-17-kis.txt",
+        "?? answer/tmp/query-p1-2-kis.txt",
+        "?? answer/tmp/query-p1-20-kis.txt",
+        "?? answer/tmp/query-p1-21-kis.txt",
+        "?? answer/tmp/query-p1-23-kis.txt",
+        "?? answer/tmp/query-p1-24-kis.txt",
+        "?? answer/tmp/query-p1-25-kis.txt",
+        "?? answer/tmp/query-p1-5-kis.txt",
+        "?? answer/tmp/query-p1-6-kis.txt",
+        "?? answer/tmp/query-p1-7-kis.txt",
+        "?? answer/tmp/query-p1-8-kis.txt",
+        "?? answer/tmp/query-p1-9-kis.txt",
+        "?? answer/wrong/submission/query-p1-1-kis.csv",
+        "?? answer/wrong/submission/query-p1-15-qa.csv",
+        "?? answer/wrong/submission/query-p1-16-trake.csv",
+        "?? answer/wrong/submission/query-p1-18-trake.csv",
+        "?? answer/wrong/submission/query-p1-19-qa.csv",
+        "?? answer/wrong/submission/query-p1-22-qa.csv",
+        "?? answer/wrong/submission/query-p1-4-trake.csv",
+        "?? benchmarks/results/baseline-fresh-rerun.json",
+        "?? benchmarks/results/candidate-01-optimization.gate.json",
+        "?? benchmarks/results/candidate-01-optimization.json",
+        "?? benchmarks/results/candidate-03-qa-provenance-final.gate.json",
+        "?? benchmarks/results/candidate-03-qa-provenance-final.json",
+        "?? docs/CODEX_PROGRESS_AND_RESEARCH_V2.md",
+        "?? docs/RESEARCH_ROADMAP_20260818.md",
+        "?? docs/TEMPORAL_KIS_V1.md",
+        "?? pytest.ini",
+        "?? run_research_validation.ps1",
+        "?? scripts/compare_research_snapshots.py",
+        "?? scripts/diagnose_temporal_kis.py",
+        "?? scripts/eval_temporal_kis_ablation.py",
+        "?? scripts/run_research_validation.ps1",
+        "?? scripts/verify_live_kis_export.py",
+        "?? src/tasks/kis/temporal.py",
+        "?? tests/test_api_media_resolver.py",
+        "?? tests/test_kis_export_v4.py",
+        "?? tests/test_object_sparse_equivalence.py",
+        "?? tests/test_official_submission_contract_v10.py",
+        "?? tests/test_pecore_batching.py",
+        "?? tests/test_retrieval_engine_lazy_object.py",
+        "?? tests/test_submission_export.py",
+        "?? tests/test_temporal_kis.py",
+        "?? tests/test_trake_exact_job_export_v9.py",
+        "?? tests/test_trake_explicit_event_contract_v10.py",
+        "?? tests/test_trake_vlm_metadata_reuse.py",
+        "?? ui/task_export_hotfix.js"
+      ],
+      "status_sha256": "ee335b564519f7768093752a23dd4028540c07d0f5226d6f5846c165d5532001"
+    },
+    "harness": {
+      "command": [
+        "D:\\IDE\\Python\\python.exe",
+        "scripts/evaluate_aic2026.py",
+        "run",
+        "--manifest",
+        "benchmarks/aic2026_eval_manifest.json",
+        "--output",
+        "benchmarks/results/baseline-full-rerun.json",
+        "--suites",
+        "kis",
+        "qa",
+        "trake",
+        "--no-qa-answer",
+        "--overwrite"
+      ],
+      "core": "E:\\Projects\\AIC2026\\AIC2026\\scripts\\aic2026_eval_core.py",
+      "manifest": "E:\\Projects\\AIC2026\\AIC2026\\benchmarks\\aic2026_eval_manifest.json",
+      "manifest_sha256": "e27d7cde8a0c19231750da334323df08cb4e8d314d5660a1cf569311b99a879b",
+      "policy": "E:\\Projects\\AIC2026\\AIC2026\\benchmarks\\aic2026_gate_policy.json",
+      "runner": "E:\\Projects\\AIC2026\\AIC2026\\scripts\\evaluate_aic2026.py"
+    },
+    "initialization_seconds": {},
+    "machine_fingerprint": "45df3f54ea525260fc2c2e6486cc19bd2719c9d3bdcb727919f35d92c08e85ee",
+    "ocr_index_completeness": {
+      "all_source_frames_indexed": false,
+      "all_text_bearing_source_frames_indexed": false,
+      "audit_completed": true,
+      "complete": false,
+      "expected_ocr_frame_records": 177321,
+      "extra_index_frames": 0,
+      "index_coverage_of_all_source_frames": 0.9485734910134728,
+      "index_coverage_of_text_bearing_frames": 0.9973909227831739,
+      "index_path": "E:\\Projects\\AIC2026\\AIC2026\\data\\index_kis_text\\kis_text.sqlite3",
+      "indexed_modalities": {
+        "asr": {
+          "distinct_siglip_rows": 14864,
+          "records": 14864
+        },
+        "ocr": {
+          "distinct_siglip_rows": 168202,
+          "records": 168202
+        }
+      },
+      "indexed_ocr_records": 168202,
+      "indexed_unique_ocr_frames": 168202,
+      "interpretation": "The text index contains text-bearing OCR frames only; all-frame completeness is reported separately and is not inferred from model_info.json.",
+      "missing_source_frames_in_index": 9119,
+      "missing_text_bearing_source_frames_in_index": 440,
+      "records_fts_rows": 183066,
+      "records_trigram_rows": 183066,
+      "source_has_text_records": 168642,
+      "source_matches_expected": true,
+      "source_nonempty_text_records": 168642,
+      "source_parse_errors": 0,
+      "source_path": "E:\\Projects\\AIC2026\\AIC2026\\data\\ocr\\ocr.jsonl",
+      "source_records": 177321,
+      "source_unique_frames": 177321,
+      "source_valid_records": 177321,
+      "text_bearing_index_complete": false,
+      "text_index_contains_all_expected_ocr_frame_records": false
+    },
+    "process_environment": {
+      "openai_api_key_available": false,
+      "python_executable": "D:\\IDE\\Python\\python.exe",
+      "sut_configuration": {}
+    },
+    "runtime": {},
+    "suite_counts": {
+      "kis": {
+        "defined_cases": 8,
+        "errors": 8,
+        "timed_rows": 8
+      },
+      "qa": {
+        "defined_cases": 2,
+        "errors": 2,
+        "timed_rows": 2
+      },
+      "trake": {
+        "defined_cases": 6,
+        "errors": 6,
+        "timed_rows": 6
+      }
+    },
+    "system_fingerprint": "897333646832ddf21ee78686c38746c98c1112c1a62625637228a086cee5e509",
+    "warmups": {
+      "latencies": {},
+      "rows": []
+    }
+  },
+  "protocol": {
+    "configuration": {
+      "clock": "time.perf_counter",
+      "cutoffs": [
+        1,
+        5,
+        20,
+        50,
+        100
+      ],
+      "evaluator_implementation": {
+        "contract_version": "aic2026-eval-metrics/v1",
+        "core": {
+          "full_sha256": "ef9f88419d0b55946c76e41cfa7f52a648f3e4097a6c6c9abdd774e52d191229",
+          "size_bytes": 49860
+        },
+        "runner": {
+          "full_sha256": "ad3605d1cb305da47b16276f12e4d35484c925098e3fe21c57ee450a1983db6c",
+          "size_bytes": 106351
+        }
+      },
+      "in_process_result_cache": false,
+      "kis_profile": "competition",
+      "kis_query_field_override": null,
+      "kis_result_depth": 2000,
+      "kis_search_mode": "auto",
+      "manifest_protocol": {
+        "deduplicate_videos_before_video_rank": true,
+        "kis_profile": "competition",
+        "kis_query_language": "en",
+        "kis_result_depth": 2000,
+        "kis_result_source": "fusion",
+        "latency_aggregation": "Aggregate timed case executions within each task and stage; initialization and warmups are recorded separately.",
+        "latency_clock": "time.perf_counter",
+        "latency_unit": "seconds",
+        "qa": {
+          "answer_mode": "live_when_openai_api_key_is_available",
+          "answer_normalization": "Unicode NFKD, accent folding, case folding, alphanumeric tokenization, and whitespace collapse",
+          "cutoffs_above_effective_output_depth": "not_available",
+          "missing_live_answer_metrics": "not_available",
+          "text_top_k": 20,
+          "visual_top_k": 100
+        },
+        "result_cache": false,
+        "result_depth": 100,
+        "search_mode": "auto",
+        "timed_repetitions_per_case": 1,
+        "trake": {
+          "decomposition": "live_configured_decomposer",
+          "frame_match": "strict_keyframe_or_original_frame_id",
+          "mode": "fast",
+          "unannotated_frame_metrics": "not_available"
+        },
+        "warmup_runs_per_task": 1,
+        "warmups_are_scored": false
+      },
+      "metric_contract_version": "aic2026-eval-metrics/v1",
+      "minimum_recall_depth": 100,
+      "persistent_translation_cache": false,
+      "qa_live_answers": false,
+      "qa_result_cache_control": "clear KIS process-local _result_cache immediately before every QA evidence call",
+      "qa_search_mode": "auto",
+      "qa_text_top_k": 20,
+      "result_depth": 100,
+      "selected_suites": [
+        "kis",
+        "qa",
+        "trake"
+      ],
+      "timed_repetitions_per_case": 1,
+      "trake_mode": "fast",
+      "warmup_definitions": {
+        "kis": [
+          {
+            "query": "A person speaks indoors while seated near a table."
+          }
+        ],
+        "qa": [
+          {
+            "event_description": "A person speaks indoors while seated near a table.",
+            "question": "Where is the person speaking?",
+            "run_answer": false
+          }
+        ],
+        "trake": [
+          {
+            "query": "A person walks outdoors, then enters a room, and later sits at a table."
+          }
+        ]
+      },
+      "warmup_runs_per_task": 1,
+      "warmups_are_scored": false
+    },
+    "fingerprint": "canonical-json-v1:sha256:e3432b2126997256f1da1958e29f52330ac41dcd3eb8f43028e41b9cbd2dd359"
+  },
+  "results": {
+    "cases": [
+      {
+        "case_id": "normal_cut_stalks",
+        "diagnostic_only": false,
+        "error": "OpenAIError: Missing credentials. Please pass an `api_key`, `workload_identity`, `admin_api_key`, or set the `OPENAI_API_KEY` or `OPENAI_ADMIN_KEY` environment variable.",
+        "evidence_frame_rank": null,
+        "frame_ground_truth": [],
+        "gold_video_ids": [
+          "L29_V014"
+        ],
+        "predictions": [],
+        "repeat": 1,
+        "requested_depth": 2000,
+        "result_count": 0,
+        "suite": "kis",
+        "timing_seconds": {},
+        "unique_video_count": 0,
+        "unique_video_rank": null,
+        "video_rank": null
+      },
+      {
+        "case_id": "action_weaving",
+        "diagnostic_only": false,
+        "error": "OpenAIError: Missing credentials. Please pass an `api_key`, `workload_identity`, `admin_api_key`, or set the `OPENAI_API_KEY` or `OPENAI_ADMIN_KEY` environment variable.",
+        "evidence_frame_rank": null,
+        "frame_ground_truth": [],
+        "gold_video_ids": [
+          "L29_V014"
+        ],
+        "predictions": [],
+        "repeat": 1,
+        "requested_depth": 2000,
+        "result_count": 0,
+        "suite": "kis",
+        "timing_seconds": {},
+        "unique_video_count": 0,
+        "unique_video_rank": null,
+        "video_rank": null
+      },
+      {
+        "case_id": "fine_action_salmon_slice",
+        "diagnostic_only": false,
+        "error": "OpenAIError: Missing credentials. Please pass an `api_key`, `workload_identity`, `admin_api_key`, or set the `OPENAI_API_KEY` or `OPENAI_ADMIN_KEY` environment variable.",
+        "evidence_frame_rank": null,
+        "frame_ground_truth": [],
+        "gold_video_ids": [
+          "L26_V406"
+        ],
+        "predictions": [],
+        "repeat": 1,
+        "requested_depth": 2000,
+        "result_count": 0,
+        "suite": "kis",
+        "timing_seconds": {},
+        "unique_video_count": 0,
+        "unique_video_rank": null,
+        "video_rank": null
+      },
+      {
+        "case_id": "similar_action_salmon_pan",
+        "diagnostic_only": false,
+        "error": "OpenAIError: Missing credentials. Please pass an `api_key`, `workload_identity`, `admin_api_key`, or set the `OPENAI_API_KEY` or `OPENAI_ADMIN_KEY` environment variable.",
+        "evidence_frame_rank": null,
+        "frame_ground_truth": [],
+        "gold_video_ids": [
+          "L26_V406"
+        ],
+        "predictions": [],
+        "repeat": 1,
+        "requested_depth": 2000,
+        "result_count": 0,
+        "suite": "kis",
+        "timing_seconds": {},
+        "unique_video_count": 0,
+        "unique_video_rank": null,
+        "video_rank": null
+      },
+      {
+        "case_id": "fine_detail_motorcycle",
+        "diagnostic_only": false,
+        "error": "OpenAIError: Missing credentials. Please pass an `api_key`, `workload_identity`, `admin_api_key`, or set the `OPENAI_API_KEY` or `OPENAI_ADMIN_KEY` environment variable.",
+        "evidence_frame_rank": null,
+        "frame_ground_truth": [],
+        "gold_video_ids": [
+          "L21_V030"
+        ],
+        "predictions": [],
+        "repeat": 1,
+        "requested_depth": 2000,
+        "result_count": 0,
+        "suite": "kis",
+        "timing_seconds": {},
+        "unique_video_count": 0,
+        "unique_video_rank": null,
+        "video_rank": null
+      },
+      {
+        "case_id": "indoor_people_table",
+        "diagnostic_only": false,
+        "error": "OpenAIError: Missing credentials. Please pass an `api_key`, `workload_identity`, `admin_api_key`, or set the `OPENAI_API_KEY` or `OPENAI_ADMIN_KEY` environment variable.",
+        "evidence_frame_rank": null,
+        "frame_ground_truth": [],
+        "gold_video_ids": [
+          "L21_V030"
+        ],
+        "predictions": [],
+        "repeat": 1,
+        "requested_depth": 2000,
+        "result_count": 0,
+        "suite": "kis",
+        "timing_seconds": {},
+        "unique_video_count": 0,
+        "unique_video_rank": null,
+        "video_rank": null
+      },
+      {
+        "case_id": "large_formal_meeting",
+        "diagnostic_only": false,
+        "error": "OpenAIError: Missing credentials. Please pass an `api_key`, `workload_identity`, `admin_api_key`, or set the `OPENAI_API_KEY` or `OPENAI_ADMIN_KEY` environment variable.",
+        "evidence_frame_rank": null,
+        "frame_ground_truth": [],
+        "gold_video_ids": [
+          "L21_V030"
+        ],
+        "predictions": [],
+        "repeat": 1,
+        "requested_depth": 2000,
+        "result_count": 0,
+        "suite": "kis",
+        "timing_seconds": {},
+        "unique_video_count": 0,
+        "unique_video_rank": null,
+        "video_rank": null
+      },
+      {
+        "case_id": "ambiguous_cyclists",
+        "diagnostic_only": true,
+        "error": "OpenAIError: Missing credentials. Please pass an `api_key`, `workload_identity`, `admin_api_key`, or set the `OPENAI_API_KEY` or `OPENAI_ADMIN_KEY` environment variable.",
+        "evidence_frame_rank": null,
+        "frame_ground_truth": [],
+        "gold_video_ids": [
+          "L23_V013"
+        ],
+        "predictions": [],
+        "repeat": 1,
+        "requested_depth": 2000,
+        "result_count": 0,
+        "suite": "kis",
+        "timing_seconds": {},
+        "unique_video_count": 0,
+        "unique_video_rank": null,
+        "video_rank": null
+      },
+      {
+        "answer": null,
+        "answer_error": null,
+        "answer_requested": false,
+        "answer_scores": null,
+        "candidate_video_depth_limit": 10,
+        "candidate_videos": [],
+        "case_id": "qa_l30_name_verified",
+        "error": "OpenAIError: Missing credentials. Please pass an `api_key`, `workload_identity`, `admin_api_key`, or set the `OPENAI_API_KEY` or `OPENAI_ADMIN_KEY` environment variable.",
+        "evidence_frame_rank": null,
+        "evidence_ground_truth": [
+          {
+            "frame_end": null,
+            "frame_id": 852,
+            "frame_start": null,
+            "keyframe_id": "009",
+            "timestamp_seconds": 34.08,
+            "video_id": "L30_V012"
+          }
+        ],
+        "gold_video_ids": [
+          "L30_V012"
+        ],
+        "predictions": [],
+        "repeat": 1,
+        "requested_visual_depth": 100,
+        "selected_evidence_frame_correct": null,
+        "suite": "qa",
+        "text_evidence": [],
+        "timing_seconds": {},
+        "video_rank": null,
+        "visual_result_count": 0,
+        "visual_video_rank": null
+      },
+      {
+        "answer": null,
+        "answer_error": null,
+        "answer_requested": false,
+        "answer_scores": null,
+        "candidate_video_depth_limit": 10,
+        "candidate_videos": [],
+        "case_id": "qa_l26_salmon_sandwich_verified",
+        "error": "OpenAIError: Missing credentials. Please pass an `api_key`, `workload_identity`, `admin_api_key`, or set the `OPENAI_API_KEY` or `OPENAI_ADMIN_KEY` environment variable.",
+        "evidence_frame_rank": null,
+        "evidence_ground_truth": [
+          {
+            "frame_end": null,
+            "frame_id": 5985,
+            "frame_start": null,
+            "keyframe_id": "144",
+            "timestamp_seconds": 239.4,
+            "video_id": "L26_V406"
+          },
+          {
+            "frame_end": null,
+            "frame_id": 6272,
+            "frame_start": null,
+            "keyframe_id": "150",
+            "timestamp_seconds": 250.88,
+            "video_id": "L26_V406"
+          }
+        ],
+        "gold_video_ids": [
+          "L26_V406"
+        ],
+        "predictions": [],
+        "repeat": 1,
+        "requested_visual_depth": 100,
+        "selected_evidence_frame_correct": null,
+        "suite": "qa",
+        "text_evidence": [],
+        "timing_seconds": {},
+        "video_rank": null,
+        "visual_result_count": 0,
+        "visual_video_rank": null
+      },
+      {
+        "canonical_event_count": 3,
+        "case_id": "trake_l21_boats_police_boxes",
+        "error": "OpenAIError: Missing credentials. Please pass an `api_key`, `workload_identity`, `admin_api_key`, or set the `OPENAI_API_KEY` or `OPENAI_ADMIN_KEY` environment variable.",
+        "event_count_exact": 0,
+        "event_ground_truth": [],
+        "event_ground_truth_available": false,
+        "gold_video_ids": [
+          "L21_V005"
+        ],
+        "original_frame_order_correct": null,
+        "predictions": [],
+        "repeat": 1,
+        "result_count": 0,
+        "suite": "trake",
+        "target_sequence_score": null,
+        "timing_seconds": {},
+        "unique_video_count": 0,
+        "unique_video_rank": null,
+        "video_rank": null
+      },
+      {
+        "canonical_event_count": 3,
+        "case_id": "trake_l21_round_boats_officer_boxes",
+        "error": "OpenAIError: Missing credentials. Please pass an `api_key`, `workload_identity`, `admin_api_key`, or set the `OPENAI_API_KEY` or `OPENAI_ADMIN_KEY` environment variable.",
+        "event_count_exact": 0,
+        "event_ground_truth": [],
+        "event_ground_truth_available": false,
+        "gold_video_ids": [
+          "L21_V005"
+        ],
+        "original_frame_order_correct": null,
+        "predictions": [],
+        "repeat": 1,
+        "result_count": 0,
+        "suite": "trake",
+        "target_sequence_score": null,
+        "timing_seconds": {},
+        "unique_video_count": 0,
+        "unique_video_rank": null,
+        "video_rank": null
+      },
+      {
+        "canonical_event_count": 3,
+        "case_id": "trake_l21_generic_authorities_packages",
+        "error": "OpenAIError: Missing credentials. Please pass an `api_key`, `workload_identity`, `admin_api_key`, or set the `OPENAI_API_KEY` or `OPENAI_ADMIN_KEY` environment variable.",
+        "event_count_exact": 0,
+        "event_ground_truth": [],
+        "event_ground_truth_available": false,
+        "gold_video_ids": [
+          "L21_V005"
+        ],
+        "original_frame_order_correct": null,
+        "predictions": [],
+        "repeat": 1,
+        "result_count": 0,
+        "suite": "trake",
+        "target_sequence_score": null,
+        "timing_seconds": {},
+        "unique_video_count": 0,
+        "unique_video_rank": null,
+        "video_rank": null
+      },
+      {
+        "canonical_event_count": 3,
+        "case_id": "trake_l26_seeds_mixture_drink",
+        "error": "OpenAIError: Missing credentials. Please pass an `api_key`, `workload_identity`, `admin_api_key`, or set the `OPENAI_API_KEY` or `OPENAI_ADMIN_KEY` environment variable.",
+        "event_count_exact": 0,
+        "event_ground_truth": [],
+        "event_ground_truth_available": false,
+        "gold_video_ids": [
+          "L26_V442"
+        ],
+        "original_frame_order_correct": null,
+        "predictions": [],
+        "repeat": 1,
+        "result_count": 0,
+        "suite": "trake",
+        "target_sequence_score": null,
+        "timing_seconds": {},
+        "unique_video_count": 0,
+        "unique_video_rank": null,
+        "video_rank": null
+      },
+      {
+        "canonical_event_count": 3,
+        "case_id": "trake_l26_generic_mix_heat_drink",
+        "error": "OpenAIError: Missing credentials. Please pass an `api_key`, `workload_identity`, `admin_api_key`, or set the `OPENAI_API_KEY` or `OPENAI_ADMIN_KEY` environment variable.",
+        "event_count_exact": 0,
+        "event_ground_truth": [],
+        "event_ground_truth_available": false,
+        "gold_video_ids": [
+          "L26_V442"
+        ],
+        "original_frame_order_correct": null,
+        "predictions": [],
+        "repeat": 1,
+        "result_count": 0,
+        "suite": "trake",
+        "target_sequence_score": null,
+        "timing_seconds": {},
+        "unique_video_count": 0,
+        "unique_video_rank": null,
+        "video_rank": null
+      },
+      {
+        "canonical_event_count": 4,
+        "case_id": "trake_salmon_sequence_verified",
+        "error": "OpenAIError: Missing credentials. Please pass an `api_key`, `workload_identity`, `admin_api_key`, or set the `OPENAI_API_KEY` or `OPENAI_ADMIN_KEY` environment variable.",
+        "event_count_exact": 0,
+        "event_ground_truth": [
+          {
+            "accepted_frame_ids": [
+              3599
+            ],
+            "accepted_frame_ranges": [],
+            "accepted_keyframe_ids": [
+              "084"
+            ],
+            "canonical_ordinal": 0,
+            "description": "A chef slices a piece of salmon.",
+            "event_id": "E1",
+            "frames": [
+              {
+                "frame_end": null,
+                "frame_id": 3599,
+                "frame_start": null,
+                "keyframe_id": "084",
+                "timestamp_seconds": 143.96,
+                "video_id": "L26_V406"
+              }
+            ],
+            "gt_video_id": "L26_V406"
+          },
+          {
+            "accepted_frame_ids": [
+              4164
+            ],
+            "accepted_frame_ranges": [],
+            "accepted_keyframe_ids": [
+              "098"
+            ],
+            "canonical_ordinal": 1,
+            "description": "The chef coats the salmon with flour.",
+            "event_id": "E2",
+            "frames": [
+              {
+                "frame_end": null,
+                "frame_id": 4164,
+                "frame_start": null,
+                "keyframe_id": "098",
+                "timestamp_seconds": 166.56,
+                "video_id": "L26_V406"
+              }
+            ],
+            "gt_video_id": "L26_V406"
+          },
+          {
+            "accepted_frame_ids": [
+              4462,
+              5120
+            ],
+            "accepted_frame_ranges": [],
+            "accepted_keyframe_ids": [
+              "105",
+              "120"
+            ],
+            "canonical_ordinal": 2,
+            "description": "The chef cooks the salmon in a frying pan.",
+            "event_id": "E3",
+            "frames": [
+              {
+                "frame_end": null,
+                "frame_id": 4462,
+                "frame_start": null,
+                "keyframe_id": "105",
+                "timestamp_seconds": 178.48,
+                "video_id": "L26_V406"
+              },
+              {
+                "frame_end": null,
+                "frame_id": 5120,
+                "frame_start": null,
+                "keyframe_id": "120",
+                "timestamp_seconds": 204.8,
+                "video_id": "L26_V406"
+              }
+            ],
+            "gt_video_id": "L26_V406"
+          },
+          {
+            "accepted_frame_ids": [
+              5985,
+              6272
+            ],
+            "accepted_frame_ranges": [],
+            "accepted_keyframe_ids": [
+              "144",
+              "150"
+            ],
+            "canonical_ordinal": 3,
+            "description": "The chef assembles a sandwich with lettuce and sauce.",
+            "event_id": "E4",
+            "frames": [
+              {
+                "frame_end": null,
+                "frame_id": 5985,
+                "frame_start": null,
+                "keyframe_id": "144",
+                "timestamp_seconds": 239.4,
+                "video_id": "L26_V406"
+              },
+              {
+                "frame_end": null,
+                "frame_id": 6272,
+                "frame_start": null,
+                "keyframe_id": "150",
+                "timestamp_seconds": 250.88,
+                "video_id": "L26_V406"
+              }
+            ],
+            "gt_video_id": "L26_V406"
+          }
+        ],
+        "event_ground_truth_available": true,
+        "gold_video_ids": [
+          "L26_V406"
+        ],
+        "original_frame_order_correct": null,
+        "predictions": [],
+        "repeat": 1,
+        "result_count": 0,
+        "suite": "trake",
+        "target_sequence_score": null,
+        "timing_seconds": {},
+        "unique_video_count": 0,
+        "unique_video_rank": null,
+        "video_rank": null
+      }
+    ],
+    "errors": {
+      "kis.case_errors": 8,
+      "kis.warmup_errors": 0,
+      "qa.answer_errors": 0,
+      "qa.case_errors": 2,
+      "qa.warmup_errors": 0,
+      "total_case_errors": 16,
+      "total_warmup_errors": 0,
+      "trake.case_errors": 6,
+      "trake.warmup_errors": 0
+    },
+    "latencies": {},
+    "metrics": {
+      "kis.frame_recall@1": {
+        "denominator": 0,
+        "direction": "higher",
+        "kind": "quality",
+        "protected": false,
+        "sample_sum": null,
+        "value": null
+      },
+      "kis.frame_recall@100": {
+        "denominator": 0,
+        "direction": "higher",
+        "kind": "quality",
+        "protected": false,
+        "sample_sum": null,
+        "value": null
+      },
+      "kis.frame_recall@20": {
+        "denominator": 0,
+        "direction": "higher",
+        "kind": "quality",
+        "protected": false,
+        "sample_sum": null,
+        "value": null
+      },
+      "kis.frame_recall@5": {
+        "denominator": 0,
+        "direction": "higher",
+        "kind": "quality",
+        "protected": false,
+        "sample_sum": null,
+        "value": null
+      },
+      "kis.frame_recall@50": {
+        "denominator": 0,
+        "direction": "higher",
+        "kind": "quality",
+        "protected": false,
+        "sample_sum": null,
+        "value": null
+      },
+      "kis.reciprocal_video_rank": {
+        "denominator": 7,
+        "direction": "higher",
+        "kind": "quality",
+        "protected": true,
+        "sample_sum": 0.0,
+        "value": 0.0
+      },
+      "kis.video_recall@1": {
+        "denominator": 7,
+        "direction": "higher",
+        "hit_count": 0,
+        "kind": "quality",
+        "protected": true,
+        "sample_sum": 0.0,
+        "value": 0.0
+      },
+      "kis.video_recall@100": {
+        "denominator": 7,
+        "direction": "higher",
+        "hit_count": 0,
+        "kind": "quality",
+        "protected": true,
+        "sample_sum": 0.0,
+        "value": 0.0
+      },
+      "kis.video_recall@20": {
+        "denominator": 7,
+        "direction": "higher",
+        "hit_count": 0,
+        "kind": "quality",
+        "protected": true,
+        "sample_sum": 0.0,
+        "value": 0.0
+      },
+      "kis.video_recall@5": {
+        "denominator": 7,
+        "direction": "higher",
+        "hit_count": 0,
+        "kind": "quality",
+        "protected": true,
+        "sample_sum": 0.0,
+        "value": 0.0
+      },
+      "kis.video_recall@50": {
+        "denominator": 7,
+        "direction": "higher",
+        "hit_count": 0,
+        "kind": "quality",
+        "protected": true,
+        "sample_sum": 0.0,
+        "value": 0.0
+      },
+      "qa.answer_concept_recall": {
+        "denominator": 0,
+        "direction": "higher",
+        "kind": "quality",
+        "protected": false,
+        "sample_sum": null,
+        "value": null
+      },
+      "qa.answer_exact_accuracy": {
+        "denominator": 0,
+        "direction": "higher",
+        "kind": "quality",
+        "protected": false,
+        "sample_sum": null,
+        "value": null
+      },
+      "qa.answer_semantic_accuracy": {
+        "denominator": 0,
+        "direction": "higher",
+        "kind": "quality",
+        "protected": false,
+        "sample_sum": null,
+        "value": null
+      },
+      "qa.answer_token_f1": {
+        "denominator": 0,
+        "direction": "higher",
+        "kind": "quality",
+        "protected": false,
+        "sample_sum": null,
+        "value": null
+      },
+      "qa.evidence_frame_recall@1": {
+        "denominator": 2,
+        "direction": "higher",
+        "hit_count": 0,
+        "kind": "quality",
+        "protected": true,
+        "sample_sum": 0.0,
+        "value": 0.0
+      },
+      "qa.evidence_frame_recall@100": {
+        "denominator": 2,
+        "direction": "higher",
+        "hit_count": 0,
+        "kind": "quality",
+        "protected": true,
+        "sample_sum": 0.0,
+        "value": 0.0
+      },
+      "qa.evidence_frame_recall@20": {
+        "denominator": 2,
+        "direction": "higher",
+        "hit_count": 0,
+        "kind": "quality",
+        "protected": true,
+        "sample_sum": 0.0,
+        "value": 0.0
+      },
+      "qa.evidence_frame_recall@5": {
+        "denominator": 2,
+        "direction": "higher",
+        "hit_count": 0,
+        "kind": "quality",
+        "protected": true,
+        "sample_sum": 0.0,
+        "value": 0.0
+      },
+      "qa.evidence_frame_recall@50": {
+        "denominator": 2,
+        "direction": "higher",
+        "hit_count": 0,
+        "kind": "quality",
+        "protected": true,
+        "sample_sum": 0.0,
+        "value": 0.0
+      },
+      "qa.selected_evidence_frame_accuracy": {
+        "denominator": 0,
+        "direction": "higher",
+        "kind": "quality",
+        "protected": false,
+        "sample_sum": null,
+        "value": null
+      },
+      "qa.video_recall@1": {
+        "denominator": 2,
+        "direction": "higher",
+        "hit_count": 0,
+        "kind": "quality",
+        "protected": true,
+        "sample_sum": 0.0,
+        "value": 0.0
+      },
+      "qa.video_recall@100": {
+        "denominator": 2,
+        "direction": "higher",
+        "hit_count": 0,
+        "kind": "quality",
+        "protected": true,
+        "sample_sum": 0.0,
+        "value": 0.0
+      },
+      "qa.video_recall@20": {
+        "denominator": 2,
+        "direction": "higher",
+        "hit_count": 0,
+        "kind": "quality",
+        "protected": true,
+        "sample_sum": 0.0,
+        "value": 0.0
+      },
+      "qa.video_recall@5": {
+        "denominator": 2,
+        "direction": "higher",
+        "hit_count": 0,
+        "kind": "quality",
+        "protected": true,
+        "sample_sum": 0.0,
+        "value": 0.0
+      },
+      "qa.video_recall@50": {
+        "denominator": 2,
+        "direction": "higher",
+        "hit_count": 0,
+        "kind": "quality",
+        "protected": true,
+        "sample_sum": 0.0,
+        "value": 0.0
+      },
+      "trake.coherent_sequence_accuracy": {
+        "denominator": 1,
+        "direction": "higher",
+        "hit_count": 0,
+        "kind": "quality",
+        "protected": true,
+        "sample_sum": 0.0,
+        "value": 0.0
+      },
+      "trake.event_count_accuracy": {
+        "denominator": 6,
+        "direction": "higher",
+        "hit_count": 0,
+        "kind": "quality",
+        "protected": true,
+        "sample_sum": 0.0,
+        "value": 0.0
+      },
+      "trake.event_frame_accuracy": {
+        "denominator": 4,
+        "direction": "higher",
+        "hit_count": 0,
+        "kind": "quality",
+        "protected": true,
+        "sample_sum": 0.0,
+        "value": 0.0
+      },
+      "trake.event_frame_recall@1": {
+        "denominator": 4,
+        "direction": "higher",
+        "hit_count": 0,
+        "kind": "quality",
+        "protected": true,
+        "sample_sum": 0.0,
+        "value": 0.0
+      },
+      "trake.event_frame_recall@100": {
+        "denominator": 4,
+        "direction": "higher",
+        "hit_count": 0,
+        "kind": "quality",
+        "protected": true,
+        "sample_sum": 0.0,
+        "value": 0.0
+      },
+      "trake.event_frame_recall@20": {
+        "denominator": 4,
+        "direction": "higher",
+        "hit_count": 0,
+        "kind": "quality",
+        "protected": true,
+        "sample_sum": 0.0,
+        "value": 0.0
+      },
+      "trake.event_frame_recall@5": {
+        "denominator": 4,
+        "direction": "higher",
+        "hit_count": 0,
+        "kind": "quality",
+        "protected": true,
+        "sample_sum": 0.0,
+        "value": 0.0
+      },
+      "trake.event_frame_recall@50": {
+        "denominator": 4,
+        "direction": "higher",
+        "hit_count": 0,
+        "kind": "quality",
+        "protected": true,
+        "sample_sum": 0.0,
+        "value": 0.0
+      },
+      "trake.sequence_frame_accuracy": {
+        "denominator": 1,
+        "direction": "higher",
+        "hit_count": 0,
+        "kind": "quality",
+        "protected": true,
+        "sample_sum": 0.0,
+        "value": 0.0
+      },
+      "trake.sequence_frame_recall@1": {
+        "denominator": 1,
+        "direction": "higher",
+        "hit_count": 0,
+        "kind": "quality",
+        "protected": true,
+        "sample_sum": 0.0,
+        "value": 0.0
+      },
+      "trake.sequence_frame_recall@100": {
+        "denominator": 1,
+        "direction": "higher",
+        "hit_count": 0,
+        "kind": "quality",
+        "protected": true,
+        "sample_sum": 0.0,
+        "value": 0.0
+      },
+      "trake.sequence_frame_recall@20": {
+        "denominator": 1,
+        "direction": "higher",
+        "hit_count": 0,
+        "kind": "quality",
+        "protected": true,
+        "sample_sum": 0.0,
+        "value": 0.0
+      },
+      "trake.sequence_frame_recall@5": {
+        "denominator": 1,
+        "direction": "higher",
+        "hit_count": 0,
+        "kind": "quality",
+        "protected": true,
+        "sample_sum": 0.0,
+        "value": 0.0
+      },
+      "trake.sequence_frame_recall@50": {
+        "denominator": 1,
+        "direction": "higher",
+        "hit_count": 0,
+        "kind": "quality",
+        "protected": true,
+        "sample_sum": 0.0,
+        "value": 0.0
+      },
+      "trake.video_recall@1": {
+        "denominator": 6,
+        "direction": "higher",
+        "hit_count": 0,
+        "kind": "quality",
+        "protected": true,
+        "sample_sum": 0.0,
+        "value": 0.0
+      },
+      "trake.video_recall@100": {
+        "denominator": 6,
+        "direction": "higher",
+        "hit_count": 0,
+        "kind": "quality",
+        "protected": true,
+        "sample_sum": 0.0,
+        "value": 0.0
+      },
+      "trake.video_recall@20": {
+        "denominator": 6,
+        "direction": "higher",
+        "hit_count": 0,
+        "kind": "quality",
+        "protected": true,
+        "sample_sum": 0.0,
+        "value": 0.0
+      },
+      "trake.video_recall@5": {
+        "denominator": 6,
+        "direction": "higher",
+        "hit_count": 0,
+        "kind": "quality",
+        "protected": true,
+        "sample_sum": 0.0,
+        "value": 0.0
+      },
+      "trake.video_recall@50": {
+        "denominator": 6,
+        "direction": "higher",
+        "hit_count": 0,
+        "kind": "quality",
+        "protected": true,
+        "sample_sum": 0.0,
+        "value": 0.0
+      }
+    }
+  },
+  "schema_version": "aic2026-eval-snapshot/v1",
+  "snapshot_fingerprint": "canonical-json-v1:sha256:4027513654e0f9c3a0ad83ba8ac990c2aeddccf0da2586ba63da52806f6ace8d",
+  "suite": {
+    "id": "aic2026-local-regression-v1",
+    "workload": {
+      "cases": {
+        "kis": [
+          {
+            "case_id": "normal_cut_stalks",
+            "diagnostic_only": false,
+            "frame_ground_truth": [],
+            "gold_video_ids": [
+              "L29_V014"
+            ],
+            "query": "A person cuts long green plant stalks into short pieces by hand."
+          },
+          {
+            "case_id": "action_weaving",
+            "diagnostic_only": false,
+            "frame_ground_truth": [],
+            "gold_video_ids": [
+              "L29_V014"
+            ],
+            "query": "A person weaves thin plant strips into a large basket-like object."
+          },
+          {
+            "case_id": "fine_action_salmon_slice",
+            "diagnostic_only": false,
+            "frame_ground_truth": [],
+            "gold_video_ids": [
+              "L26_V406"
+            ],
+            "query": "A chef slices a piece of salmon on a cutting board."
+          },
+          {
+            "case_id": "similar_action_salmon_pan",
+            "diagnostic_only": false,
+            "frame_ground_truth": [],
+            "gold_video_ids": [
+              "L26_V406"
+            ],
+            "query": "A piece of salmon is being cooked in a frying pan."
+          },
+          {
+            "case_id": "fine_detail_motorcycle",
+            "diagnostic_only": false,
+            "frame_ground_truth": [],
+            "gold_video_ids": [
+              "L21_V030"
+            ],
+            "query": "A damaged motorcycle is lying on the road with debris scattered nearby."
+          },
+          {
+            "case_id": "indoor_people_table",
+            "diagnostic_only": false,
+            "frame_ground_truth": [],
+            "gold_video_ids": [
+              "L21_V030"
+            ],
+            "query": "Police officers sit around a table speaking with civilians indoors."
+          },
+          {
+            "case_id": "large_formal_meeting",
+            "diagnostic_only": false,
+            "frame_ground_truth": [],
+            "gold_video_ids": [
+              "L21_V030"
+            ],
+            "query": "A large formal meeting is taking place in a hall with many people seated."
+          },
+          {
+            "case_id": "ambiguous_cyclists",
+            "diagnostic_only": true,
+            "frame_ground_truth": [],
+            "gold_video_ids": [
+              "L23_V013"
+            ],
+            "query": "A large group of cyclists rides together on a wide city road."
+          }
+        ],
+        "qa": [
+          {
+            "answer_ground_truth": {
+              "aliases": [
+                "Huỳnh Thanh Thảo",
+                "Huynh Thanh Thao"
+              ],
+              "required_concepts": [
+                {
+                  "aliases": [
+                    "Huỳnh Thanh Thảo",
+                    "Huynh Thanh Thao"
+                  ],
+                  "concept_id": "person_name",
+                  "id": "person_name"
+                }
+              ],
+              "semantic_min_concept_recall": 1.0
+            },
+            "case_id": "qa_l30_name_verified",
+            "event_description": "mot nguoi phu nu khuyet tat ngoi xe lan dang sinh song tai HCM",
+            "evidence_ground_truth": [
+              {
+                "frame_end": null,
+                "frame_id": 852,
+                "frame_start": null,
+                "keyframe_id": "009",
+                "timestamp_seconds": 34.08,
+                "video_id": "L30_V012"
+              }
+            ],
+            "gold_video_ids": [
+              "L30_V012"
+            ],
+            "question": "Nguoi phu nu do ten la gi?"
+          },
+          {
+            "answer_ground_truth": {
+              "aliases": [
+                "sandwich",
+                "a sandwich",
+                "salmon sandwich",
+                "a salmon sandwich"
+              ],
+              "required_concepts": [
+                {
+                  "aliases": [
+                    "sandwich",
+                    "salmon sandwich"
+                  ],
+                  "concept_id": "sandwich",
+                  "id": "sandwich"
+                }
+              ],
+              "semantic_min_concept_recall": 1.0
+            },
+            "case_id": "qa_l26_salmon_sandwich_verified",
+            "event_description": "A chef prepares salmon, coats it and fries it, then assembles a sandwich.",
+            "evidence_ground_truth": [
+              {
+                "frame_end": null,
+                "frame_id": 5985,
+                "frame_start": null,
+                "keyframe_id": "144",
+                "timestamp_seconds": 239.4,
+                "video_id": "L26_V406"
+              },
+              {
+                "frame_end": null,
+                "frame_id": 6272,
+                "frame_start": null,
+                "keyframe_id": "150",
+                "timestamp_seconds": 250.88,
+                "video_id": "L26_V406"
+              }
+            ],
+            "gold_video_ids": [
+              "L26_V406"
+            ],
+            "question": "What is made after the salmon is fried?"
+          }
+        ],
+        "trake": [
+          {
+            "annotated_events": [],
+            "canonical_event_ids": [
+              "E1",
+              "E2",
+              "E3"
+            ],
+            "case_id": "trake_l21_boats_police_boxes",
+            "gold_video_ids": [
+              "L21_V005"
+            ],
+            "query": "A news report shows several small boats moving on a river, later police officers inspect a room, and afterward many cardboard boxes are laid out on the floor."
+          },
+          {
+            "annotated_events": [],
+            "canonical_event_ids": [
+              "E1",
+              "E2",
+              "E3"
+            ],
+            "case_id": "trake_l21_round_boats_officer_boxes",
+            "gold_video_ids": [
+              "L21_V005"
+            ],
+            "query": "People travel across the water in round boats, later an officer questions a man indoors, and afterward the report shows a large pile of packaged boxes."
+          },
+          {
+            "annotated_events": [],
+            "canonical_event_ids": [
+              "E1",
+              "E2",
+              "E3"
+            ],
+            "case_id": "trake_l21_generic_authorities_packages",
+            "gold_video_ids": [
+              "L21_V005"
+            ],
+            "query": "Several people move across water, later authorities investigate something inside a building, and afterward many small packages are displayed together."
+          },
+          {
+            "annotated_events": [],
+            "canonical_event_ids": [
+              "E1",
+              "E2",
+              "E3"
+            ],
+            "case_id": "trake_l26_seeds_mixture_drink",
+            "gold_video_ids": [
+              "L26_V442"
+            ],
+            "query": "A chef prepares seeds in a bowl, heats a light-colored mixture in a pot, and later assembles a cold drink with round toppings."
+          },
+          {
+            "annotated_events": [],
+            "canonical_event_ids": [
+              "E1",
+              "E2",
+              "E3"
+            ],
+            "case_id": "trake_l26_generic_mix_heat_drink",
+            "gold_video_ids": [
+              "L26_V442"
+            ],
+            "query": "A person mixes ingredients, later stirs something over heat, and finally adds several round items to a tall cold drink."
+          },
+          {
+            "annotated_events": [
+              {
+                "accepted_frame_ids": [
+                  3599
+                ],
+                "accepted_frame_ranges": [],
+                "accepted_keyframe_ids": [
+                  "084"
+                ],
+                "canonical_ordinal": 0,
+                "description": "A chef slices a piece of salmon.",
+                "event_id": "E1",
+                "frames": [
+                  {
+                    "frame_end": null,
+                    "frame_id": 3599,
+                    "frame_start": null,
+                    "keyframe_id": "084",
+                    "timestamp_seconds": 143.96,
+                    "video_id": "L26_V406"
+                  }
+                ],
+                "gt_video_id": "L26_V406"
+              },
+              {
+                "accepted_frame_ids": [
+                  4164
+                ],
+                "accepted_frame_ranges": [],
+                "accepted_keyframe_ids": [
+                  "098"
+                ],
+                "canonical_ordinal": 1,
+                "description": "The chef coats the salmon with flour.",
+                "event_id": "E2",
+                "frames": [
+                  {
+                    "frame_end": null,
+                    "frame_id": 4164,
+                    "frame_start": null,
+                    "keyframe_id": "098",
+                    "timestamp_seconds": 166.56,
+                    "video_id": "L26_V406"
+                  }
+                ],
+                "gt_video_id": "L26_V406"
+              },
+              {
+                "accepted_frame_ids": [
+                  4462,
+                  5120
+                ],
+                "accepted_frame_ranges": [],
+                "accepted_keyframe_ids": [
+                  "105",
+                  "120"
+                ],
+                "canonical_ordinal": 2,
+                "description": "The chef cooks the salmon in a frying pan.",
+                "event_id": "E3",
+                "frames": [
+                  {
+                    "frame_end": null,
+                    "frame_id": 4462,
+                    "frame_start": null,
+                    "keyframe_id": "105",
+                    "timestamp_seconds": 178.48,
+                    "video_id": "L26_V406"
+                  },
+                  {
+                    "frame_end": null,
+                    "frame_id": 5120,
+                    "frame_start": null,
+                    "keyframe_id": "120",
+                    "timestamp_seconds": 204.8,
+                    "video_id": "L26_V406"
+                  }
+                ],
+                "gt_video_id": "L26_V406"
+              },
+              {
+                "accepted_frame_ids": [
+                  5985,
+                  6272
+                ],
+                "accepted_frame_ranges": [],
+                "accepted_keyframe_ids": [
+                  "144",
+                  "150"
+                ],
+                "canonical_ordinal": 3,
+                "description": "The chef assembles a sandwich with lettuce and sauce.",
+                "event_id": "E4",
+                "frames": [
+                  {
+                    "frame_end": null,
+                    "frame_id": 5985,
+                    "frame_start": null,
+                    "keyframe_id": "144",
+                    "timestamp_seconds": 239.4,
+                    "video_id": "L26_V406"
+                  },
+                  {
+                    "frame_end": null,
+                    "frame_id": 6272,
+                    "frame_start": null,
+                    "keyframe_id": "150",
+                    "timestamp_seconds": 250.88,
+                    "video_id": "L26_V406"
+                  }
+                ],
+                "gt_video_id": "L26_V406"
+              }
+            ],
+            "canonical_event_ids": [
+              "E1",
+              "E2",
+              "E3",
+              "E4"
+            ],
+            "case_id": "trake_salmon_sequence_verified",
+            "gold_video_ids": [
+              "L26_V406"
+            ],
+            "query": "A chef slices a piece of salmon, later coats the salmon with flour and cooks it in a frying pan, and afterward assembles a sandwich with lettuce and sauce."
+          }
+        ]
+      },
+      "cutoffs": [
+        1,
+        5,
+        20,
+        50,
+        100
+      ],
+      "data_expectations": {
+        "ocr_frame_records": 177321
+      },
+      "evaluator_implementation": {
+        "contract_version": "aic2026-eval-metrics/v1",
+        "core": {
+          "full_sha256": "ef9f88419d0b55946c76e41cfa7f52a648f3e4097a6c6c9abdd774e52d191229",
+          "size_bytes": 49860
+        },
+        "runner": {
+          "full_sha256": "ad3605d1cb305da47b16276f12e4d35484c925098e3fe21c57ee450a1983db6c",
+          "size_bytes": 106351
+        }
+      },
+      "manifest_schema_version": "1.0",
+      "metric_contract_version": "aic2026-eval-metrics/v1",
+      "metric_definitions": [
+        "kis.frame_recall@1",
+        "kis.frame_recall@100",
+        "kis.frame_recall@20",
+        "kis.frame_recall@5",
+        "kis.frame_recall@50",
+        "kis.reciprocal_video_rank",
+        "kis.video_recall@1",
+        "kis.video_recall@100",
+        "kis.video_recall@20",
+        "kis.video_recall@5",
+        "kis.video_recall@50",
+        "qa.answer_concept_recall",
+        "qa.answer_exact_accuracy",
+        "qa.answer_semantic_accuracy",
+        "qa.answer_token_f1",
+        "qa.evidence_frame_recall@1",
+        "qa.evidence_frame_recall@100",
+        "qa.evidence_frame_recall@20",
+        "qa.evidence_frame_recall@5",
+        "qa.evidence_frame_recall@50",
+        "qa.selected_evidence_frame_accuracy",
+        "qa.video_recall@1",
+        "qa.video_recall@100",
+        "qa.video_recall@20",
+        "qa.video_recall@5",
+        "qa.video_recall@50",
+        "trake.coherent_sequence_accuracy",
+        "trake.event_count_accuracy",
+        "trake.event_frame_accuracy",
+        "trake.event_frame_recall@1",
+        "trake.event_frame_recall@100",
+        "trake.event_frame_recall@20",
+        "trake.event_frame_recall@5",
+        "trake.event_frame_recall@50",
+        "trake.sequence_frame_accuracy",
+        "trake.sequence_frame_recall@1",
+        "trake.sequence_frame_recall@100",
+        "trake.sequence_frame_recall@20",
+        "trake.sequence_frame_recall@5",
+        "trake.sequence_frame_recall@50",
+        "trake.video_recall@1",
+        "trake.video_recall@100",
+        "trake.video_recall@20",
+        "trake.video_recall@5",
+        "trake.video_recall@50"
+      ],
+      "selected_suites": [
+        "kis",
+        "qa",
+        "trake"
+      ],
+      "suite_id": "aic2026-local-regression-v1"
+    },
+    "workload_fingerprint": "canonical-json-v1:sha256:702c8d4f9a28e0027b3cbe9fa0d55e7b0cd7298bb2fa182d4ba0fdcd2800aaea"
+  }
+}

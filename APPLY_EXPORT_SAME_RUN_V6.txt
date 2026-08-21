@@ -1,0 +1,43 @@
+AIC2026 Q&A + TRAKE CSV EXPORT — V6 SAME-RUN FIX
+
+FIX LỖI
+V5 đã chạy lại TRAKE khi bấm Export Top100.
+TRAKE có decomposition/VLM không hoàn toàn deterministic nên ranking của lần export
+có thể khác lần đang hiển thị; vì vậy Top-1 trên UI có thể biến mất khỏi file.
+
+V6 KHÔNG RERUN KHI EXPORT.
+
+TRAKE
+- Trong chính lần Search hiện tại, pipeline giữ:
+  1) exact final ranking đang hiển thị (VLM/DANTE)
+  2) same-run DANTE tail tới tối đa 100 video.
+- Export = exact visible ranking trước + same-run DANTE tail chưa trùng.
+- Có invariant bắt buộc:
+  exported Top-1 == visible Top-1
+  Nếu không đúng, export FAIL thay vì tạo file sai.
+- Không gọi decomposition/VLM lần hai khi bấm Export.
+- Dùng canonical/original frame_id, không dùng keyframe_id.
+
+Q&A
+- Export dùng đúng evidence snapshot của lần Find evidence gần nhất.
+- Không rerun retrieval khi bấm Export.
+- Vì vậy số dòng tối đa bằng số candidate của chính lần Find evidence.
+- Nếu muốn có khả năng đủ 100, chọn result limit 100 trước khi Find evidence.
+- Format: video_id,frame_id,"answer"
+
+TRAKE FORMAT
+video_id,frame_E1,frame_E2,...,frame_En
+
+CÀI
+1. Ctrl+C tắt UI.
+2. Giải nén ZIP trực tiếp đè vào:
+   E:\Projects\AIC2026\AIC2026
+3. Chạy:
+   python scripts\run_ui.py
+4. CHẠY SEARCH LẠI MỘT LẦN sau khi cài V6.
+   Kết quả cũ tạo bởi server V5 không có same-run export tail.
+5. Sau khi kết quả hiện ra mới bấm Export.
+
+QUAN TRỌNG
+- Đừng dùng file CSV đã export từ V5 cho query hiện tại.
+- Với TRAKE, sau V6 dòng #1 trong CSV phải cùng video với card #1 trên UI.

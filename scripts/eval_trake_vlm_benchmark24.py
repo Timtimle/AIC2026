@@ -14,7 +14,7 @@ Quick smoke test:
     python scripts/eval_trake_vlm_benchmark24.py --limit 4
 
 Model override still works:
-    python scripts/eval_trake_vlm_benchmark24.py --model gpt-4.1
+    python scripts/eval_trake_vlm_benchmark24.py --model gpt-5.6-sol
 """
 
 from __future__ import annotations

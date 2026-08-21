@@ -441,7 +441,7 @@ textarea.qa-query-input{min-height:42px;max-height:66px;overflow:auto}
 .qa-answer-output{min-height:60px!important;max-height:92px;overflow:auto;padding:8px 10px!important;align-content:start}
 .qa-answer-main{font-size:15px!important}
 .qa-submission-tools{display:grid;grid-template-columns:minmax(180px,1fr) minmax(260px,1.5fr) 72px 82px 88px 34px;gap:5px;padding:5px 7px;border-top:1px solid #cbd5e1;background:#eef2f6;align-items:center}
-.qa-answer-input{min-width:0;height:29px;border:1px solid #b8c2ce;border-radius:4px;padding:4px 7px;font:600 11px Arial;background:#fff;color:#111827}
+.qa-answer-input{min-width:0;min-height:29px;border:1px solid #b8c2ce;border-radius:4px;padding:4px 7px;font:600 11px Arial;background:#fff;color:#111827}.qa-answer-textarea{height:auto;min-height:44px;resize:vertical;white-space:pre-wrap;line-height:1.35}
 .qa-selected-submission{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font:700 10px ui-monospace,SFMono-Regular,Consolas,monospace;color:#334155;background:#fff;border:1px solid #cbd5e1;border-radius:4px;padding:6px 7px}
 .qa-submission-tools .btn{height:29px;padding:0 7px;font-size:10px}
 .qa-submission-queue{display:flex;gap:5px;overflow-x:auto;overflow-y:hidden;min-height:0;padding:0 7px 5px;background:#eef2f6}
@@ -652,3 +652,96 @@ textarea.qa-query-input{min-height:42px;max-height:66px;overflow:auto}
 .kis-body .kis-image-first .kis-thumb { flex:none; }
 .kis-body .kis-vbs-detail-image img,
 .kis-body .kis-neighbor img { object-position:center center; }
+
+
+/* KIS export v4 — deliberately lives in the flex control row so legacy query-grid overrides cannot hide it. */
+.kis-body #kis-export-top100.kis-export-compact {
+  height:24px;
+  flex:0 0 auto;
+  padding:0 10px;
+  border-color:#1d4ed8;
+  background:#2558e8;
+  color:#fff;
+  font-size:9px;
+  font-weight:950;
+  white-space:nowrap;
+}
+.kis-body #kis-export-top100.kis-export-compact:hover { background:#1d4ed8; }
+.kis-body #kis-export-top100.kis-export-compact kbd {
+  margin-left:4px; padding:0 3px; border-color:rgba(255,255,255,.45); background:rgba(255,255,255,.15); color:#fff; font-size:7px;
+}
+
+/* KIS export v5: prominent topbar control, independent of legacy query/control grids. */
+.kis-body .kis-export-topbar {
+  display:inline-flex !important;
+  position:relative;
+  z-index:50;
+  visibility:visible !important;
+  opacity:1 !important;
+  align-items:center;
+  justify-content:center;
+  gap:5px;
+  min-width:112px;
+  height:27px;
+  padding:0 9px;
+  border:1px solid #1746c7;
+  border-radius:4px;
+  background:#2558e8;
+  color:#fff;
+  font:900 9px Arial,sans-serif;
+  white-space:nowrap;
+  cursor:pointer;
+  flex:0 0 auto;
+}
+.kis-body .kis-export-topbar:hover { background:#1746c7; }
+.kis-body .kis-export-topbar:disabled { opacity:.6 !important; cursor:wait; }
+.kis-body .kis-export-topbar kbd {
+  border:1px solid rgba(255,255,255,.4);
+  border-radius:3px;
+  padding:1px 3px;
+  background:rgba(255,255,255,.12);
+  color:#fff;
+  font-size:7px;
+}
+.kis-body .kis-export-state {
+  display:block;
+  max-width:180px;
+  overflow:hidden;
+  text-overflow:ellipsis;
+  white-space:nowrap;
+  color:#475569;
+  font:700 8px Arial,sans-serif;
+  flex:0 1 auto;
+}
+@media (max-width: 1100px) {
+  .kis-body .kis-export-state { display:none; }
+  .kis-body .kis-export-topbar { min-width:96px; padding:0 6px; }
+  .kis-body .kis-export-topbar kbd { display:none; }
+}
+
+/* v6 live-root hardening: do not let compact topbar layout clip Export. */
+.kis-body .kis-top-actions { overflow:visible !important; min-width:max-content; }
+
+/* Q&A + TRAKE operator submission export (2026-08-20). */
+.task-export-btn {
+  height: 28px; min-width: 132px; padding: 0 9px;
+  display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+  background: #1459d9; color: #fff; border-color: #0e46b0; font-weight: 900;
+  white-space: nowrap;
+}
+.task-export-btn:hover { background: #0f49bc; }
+.task-export-btn kbd, #exportAnswerBtn kbd { font-size: 9px; opacity: .9; }
+.submission-export-status { padding: 6px 8px; background: #e8f4ff; border-top: 1px solid #bfdbfe; color: #164e8a; font-size: 10px; font-weight: 800; }
+@media (max-width: 900px) { .task-export-btn { min-width: 106px; } .task-export-btn kbd, #exportAnswerBtn kbd { display:none; } }
+
+/* QA + TRAKE export v2: topbar controls must remain visible like KIS export. */
+.qa-body .kis-vbs-topbar,
+.app-shell > .topbar { overflow: visible !important; }
+.qa-export-topbar,
+.trake-export-topbar { flex: 0 0 auto; min-width: 128px; z-index: 5; }
+.trake-export-topbar { margin-left: auto; }
+.trake-export-topbar + .mode-tabs { margin-left: 0; }
+@media (max-width: 1050px) {
+  .trake-export-topbar { min-width: 105px; }
+  .trake-export-topbar kbd { display:none; }
+}

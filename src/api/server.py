@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import csv
+import hashlib
 import html
 import json
 import os
@@ -20,12 +21,15 @@ from pydantic import BaseModel, Field
 ROOT = Path(__file__).resolve().parents[2]
 UI_DIR = ROOT / "ui"
 DATA_DIR = ROOT / "data"
+ANSWER_DIR = ROOT / "answer"
 KEYFRAMES_DIR = DATA_DIR / "keyframes"
 VIDEOS_DIR = DATA_DIR / "videos"
 META_PATH = DATA_DIR / "index_siglip2" / "metadata.jsonl"
 MAPPING_DIR = DATA_DIR / "mapping" / "map-keyframes"
 KIS_PROFILE = os.getenv("AIC_KIS_PROFILE", "competition").strip().lower() or "competition"
 DEMO_MODE = os.getenv("AIC_UI_DEMO", "0").strip().lower() in {"1", "true", "yes", "on"}
+KIS_EXPORT_BUILD = "temporal-kis-v1-20260820"
+SUBMISSION_EXPORT_BUILD = "aic2026-gpt56-explicit-events-v10-20260820"
 
 
 class SearchRequest(BaseModel):
@@ -33,6 +37,43 @@ class SearchRequest(BaseModel):
     result_limit: int = Field(default=30, ge=1, le=100)
     # KIS: fast|auto|dual|pe. TRAKE: fast|deep. None selects task default.
     mode: str | None = None
+
+
+class KISExportRequest(BaseModel):
+    query: str = Field(min_length=1, max_length=4000)
+    mode: str = Field(default="auto", min_length=2, max_length=16)
+    query_no: int = Field(default=1, ge=1, le=9999)
+    query_id: str | None = Field(default=None, max_length=64)
+
+
+class SubmissionExportRequest(BaseModel):
+    task: str = Field(min_length=2, max_length=16)
+    rows: list[dict[str, Any]] = Field(default_factory=list, max_length=100)
+    query_no: int = Field(default=1, ge=1, le=9999)
+    query_id: str | None = Field(default=None, max_length=64)
+
+
+class QATop100ExportRequest(BaseModel):
+    event_description: str = Field(min_length=1, max_length=4000)
+    question: str = Field(min_length=1, max_length=2000)
+    answer: str = Field(min_length=1, max_length=100)
+    mode: str = Field(default="auto", min_length=2, max_length=16)
+    query_no: int = Field(default=1, ge=1, le=9999)
+    query_id: str | None = Field(default=None, max_length=64)
+
+
+class TrakeTop100ExportRequest(BaseModel):
+    query: str = Field(min_length=1, max_length=4000)
+    mode: str = Field(default="deep", min_length=2, max_length=16)
+    query_no: int = Field(default=1, ge=1, le=9999)
+    query_id: str | None = Field(default=None, max_length=64)
+    # Exact UI job identity.  This removes the fragile query/mode lookup that
+    # could fail even while a completed result was visibly rendered.
+    job_id: str | None = Field(default=None, max_length=64)
+    # Exact currently-visible prefix from the browser.  This preserves both
+    # final VLM ranking and any operator frame edits before appending the
+    # same-run hidden DANTE tail.
+    visible_rows: list[dict[str, Any]] = Field(default_factory=list, max_length=100)
 
 
 class SimilarRequest(BaseModel):
@@ -96,6 +137,28 @@ class JobStore:
         with self._lock:
             job = self._jobs.get(job_id)
             return dict(job) if job else None
+
+    def latest_done(self, *, task: str, query: str, mode: str | None = None) -> dict[str, Any] | None:
+        query = str(query or "").strip()
+        mode = str(mode or "").strip().lower()
+        with self._lock:
+            matches = []
+            for job in self._jobs.values():
+                if str(job.get("task") or "") != task:
+                    continue
+                if str(job.get("status") or "") != "done":
+                    continue
+                if str(job.get("query") or "").strip() != query:
+                    continue
+                if mode:
+                    result_mode = str((job.get("result") or {}).get("mode") or "").strip().lower()
+                    if result_mode and result_mode != mode:
+                        continue
+                matches.append(job)
+            if not matches:
+                return None
+            latest = max(matches, key=lambda item: float(item.get("updated_at") or 0.0))
+            return dict(latest)
 
 
 class SharedRetrievalRuntime:
@@ -230,6 +293,33 @@ runtime = Runtime()
 kis_runtime = KISRuntime()
 qa_runtime = QARuntime()
 jobs = JobStore()
+
+_QA_EXPORT_LOCK = threading.Lock()
+_QA_EXPORT_SNAPSHOTS: dict[tuple[str, str, str], dict[str, Any]] = {}
+
+def _qa_snapshot_key(event_description: str, question: str, mode: str) -> tuple[str, str, str]:
+    return (
+        " ".join(str(event_description or "").split()),
+        " ".join(str(question or "").split()),
+        str(mode or "auto").strip().lower() or "auto",
+    )
+
+def _remember_qa_snapshot(event_description: str, question: str, mode: str, normalized: dict[str, Any]) -> None:
+    key = _qa_snapshot_key(event_description, question, mode)
+    with _QA_EXPORT_LOCK:
+        if len(_QA_EXPORT_SNAPSHOTS) >= 50 and key not in _QA_EXPORT_SNAPSHOTS:
+            oldest_key = min(_QA_EXPORT_SNAPSHOTS, key=lambda k: float(_QA_EXPORT_SNAPSHOTS[k].get("saved_at", 0.0)))
+            _QA_EXPORT_SNAPSHOTS.pop(oldest_key, None)
+        _QA_EXPORT_SNAPSHOTS[key] = {
+            "saved_at": time.time(),
+            "results": list(normalized.get("results") or [])[:100],
+        }
+
+def _get_qa_snapshot(event_description: str, question: str, mode: str) -> dict[str, Any] | None:
+    key = _qa_snapshot_key(event_description, question, mode)
+    with _QA_EXPORT_LOCK:
+        value = _QA_EXPORT_SNAPSHOTS.get(key)
+        return dict(value) if value else None
 # A single operator normally submits one live query at a time. Two workers let
 # KIS and TRAKE remain independent without spawning many copies of heavy models.
 executor = ThreadPoolExecutor(max_workers=2, thread_name_prefix="aic-ui")
@@ -240,6 +330,7 @@ class MediaResolver:
         self._metadata: dict[tuple[str, str], dict[str, Any]] | None = None
         self._neighbors: dict[str, list[dict[str, Any]]] | None = None
         self._mapping_cache: dict[str, dict[str, dict[str, Any]]] = {}
+        self._video_paths: dict[str, Path] | None = None
         self._lock = threading.Lock()
 
     @staticmethod
@@ -372,13 +463,35 @@ class MediaResolver:
                             return path.resolve()
         return None
 
+    def _load_video_paths(self) -> None:
+        if self._video_paths is not None:
+            return
+        with self._lock:
+            if self._video_paths is not None:
+                return
+            indexed: dict[str, Path] = {}
+            if VIDEOS_DIR.exists():
+                for path in VIDEOS_DIR.rglob("*"):
+                    if not path.is_file() or path.suffix.lower() not in {".mp4", ".webm", ".mkv"}:
+                        continue
+                    # AIC video IDs are unique across collection folders. Keep
+                    # the first deterministic path if a duplicate stem exists.
+                    indexed.setdefault(self._vid(path.stem), path.resolve())
+            self._video_paths = indexed
+
     def video_path(self, video_id: str) -> Path | None:
         vid = self._vid(video_id)
+        # Preserve the constant-time flat-layout fast path.
         for ext in (".mp4", ".webm", ".mkv"):
             path = VIDEOS_DIR / f"{vid}{ext}"
             if path.exists():
                 return path.resolve()
-        return None
+        # Official/local corpora may group videos by collection directory.
+        # Build one lazy immutable stem->path catalog instead of recursively
+        # globbing on every video request.
+        self._load_video_paths()
+        assert self._video_paths is not None
+        return self._video_paths.get(vid)
 
     def neighbors(self, video_id: str, keyframe_id: str, radius: int) -> list[dict[str, Any]]:
         vid = self._vid(video_id)
@@ -452,11 +565,11 @@ class MediaResolver:
 media = MediaResolver()
 
 
-def normalize_payload(payload: dict[str, Any], result_limit: int) -> dict[str, Any]:
+def normalize_payload(payload: dict[str, Any], result_limit: int, *, result_key: str = "results") -> dict[str, Any]:
     decomp = payload.get("decomposition") or {}
     events = decomp.get("events") or []
     out_results: list[dict[str, Any]] = []
-    for rank, item in enumerate((payload.get("results") or [])[:result_limit], start=1):
+    for rank, item in enumerate((payload.get(result_key) or [])[:result_limit], start=1):
         vid = MediaResolver._vid(item.get("video_id"))
         seq = []
         for frame in item.get("sequence") or []:
@@ -593,6 +706,9 @@ def run_trake_job(job_id: str, request: SearchRequest) -> None:
             pipeline = runtime.ensure()
             payload = pipeline.run(request.query, mode=(request.mode or "deep"))
             result = normalize_payload(payload, request.result_limit)
+            export_payload = normalize_payload(payload, 100, result_key="export_results")
+            result["export_results"] = export_payload.get("results") or []
+            result["export_strategy"] = "same_run_visible_prefix_plus_dante_tail"
         jobs.patch(job_id, status="done", stage="ready", result=result)
     except Exception as exc:
         jobs.patch(job_id, status="error", stage="failed", error=str(exc))
@@ -682,21 +798,223 @@ def demo_kis_payload(query: str, result_limit: int) -> dict[str, Any]:
     }
 
 
+def _official_submission_filename(query_no: int, task: str, query_id: str | None = None) -> str:
+    """Return the CSV name matching the provided query file identifier.
+
+    Trial packages may use identifiers such as ``p1-19`` (source file
+    ``query-p1-19-qa.txt``), while other rounds may simply use ``19``.  The
+    submission guide requires the CSV name to match the query name, so an
+    integer-only exporter is not sufficient.
+    """
+    number = int(query_no)
+    if number < 1 or number > 9999:
+        raise ValueError("query_no must be between 1 and 9999")
+    task_name = str(task or "").strip().lower()
+    if task_name not in {"kis", "qa", "trake"}:
+        raise ValueError(f"Unsupported submission task: {task_name or '<empty>'}")
+
+    token = str(query_id or "").strip() or str(number)
+    token = re.sub(r"^query-", "", token, flags=re.IGNORECASE)
+    token = re.sub(r"-(kis|qa|trake)(?:\.csv|\.txt)?$", "", token, flags=re.IGNORECASE)
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,62}", token):
+        raise ValueError("query_id must look like '19' or 'p1-19'")
+    return f"query-{token}-{task_name}.csv"
+
+
+def _kis_submission_rows(results: list[dict[str, Any]], limit: int = 100) -> list[tuple[str, int]]:
+    """Return rank-preserving, mapped KIS submission rows.
+
+    ``keyframe_id`` is intentionally ignored.  The competition submission must
+    use the canonical/original ``frame_id`` exposed by the mapping layer.
+    """
+    max_rows = max(1, min(100, int(limit)))
+    rows: list[tuple[str, int]] = []
+    seen: set[tuple[str, int]] = set()
+    for item in results:
+        video_id = MediaResolver._vid(item.get("video_id"))
+        frame_id = item.get("frame_id")
+        mapped = bool(item.get("frame_mapping_valid", frame_id is not None))
+        try:
+            frame_int = int(frame_id) if frame_id is not None else None
+        except (TypeError, ValueError):
+            frame_int = None
+        if not video_id or not mapped or frame_int is None or frame_int < 0:
+            continue
+        key = (video_id, frame_int)
+        if key in seen:
+            continue
+        seen.add(key)
+        rows.append(key)
+        if len(rows) >= max_rows:
+            break
+    return rows
+
+
+def _write_kis_top100_file(query: str, mode: str, results: list[dict[str, Any]], query_no: int = 1, query_id: str | None = None) -> dict[str, Any]:
+    """Persist rank-preserving KIS answers as headerless ``video_id,frame_id`` lines."""
+    submission_rows = _kis_submission_rows(results, 100)
+    if not submission_rows:
+        raise ValueError("No mapped KIS answers are available to export")
+
+    lines = [f"{video_id},{frame_id}" for video_id, frame_id in submission_rows]
+    valid_input_rows = sum(
+        1
+        for row in results
+        if row.get("video_id") and row.get("frame_mapping_valid", row.get("frame_id") is not None) and row.get("frame_id") is not None
+    )
+    skipped_unmapped = max(0, len(results) - valid_input_rows)
+
+    ANSWER_DIR.mkdir(parents=True, exist_ok=True)
+    filename = _official_submission_filename(query_no, "kis", query_id)
+    path = ANSWER_DIR / filename
+    tmp = ANSWER_DIR / f".{filename}.{uuid.uuid4().hex[:6]}.tmp"
+    try:
+        tmp.write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
+        os.replace(tmp, path)
+    finally:
+        if tmp.exists():
+            tmp.unlink(missing_ok=True)
+    return {
+        "ok": True,
+        "task": "kis",
+        "query_no": int(query_no),
+        "query": query,
+        "mode": mode,
+        "count": len(lines),
+        "skipped_unmapped": skipped_unmapped,
+        "filename": filename,
+        "path": str(path),
+        "relative_path": f"answer/{filename}",
+        "first_line": lines[0],
+        "preview": lines[:3],
+        "ui_build": KIS_EXPORT_BUILD,
+    }
+
+
+def _submission_export_lines(task: str, rows: list[dict[str, Any]]) -> list[str]:
+    """Validate and format operator-selected Q&A/TRAKE submission rows.
+
+    KIS has its own fresh Top-100 exporter because KIS ranking is produced
+    directly by retrieval. Q&A and TRAKE are operator-reviewed workflows, so
+    only explicitly selected/queued rows are exported here.
+    """
+    task_name = str(task or "").strip().lower()
+    if task_name not in {"qa", "trake"}:
+        raise ValueError(f"Unsupported export task: {task_name or '<empty>'}")
+
+    output: list[str] = []
+    seen: set[tuple[Any, ...]] = set()
+    for row in rows[:100]:
+        if not isinstance(row, dict):
+            continue
+        video_id = MediaResolver._vid(row.get("video_id"))
+        if not video_id:
+            continue
+
+        if task_name == "qa":
+            try:
+                frame_id = int(row.get("frame_id"))
+            except (TypeError, ValueError):
+                continue
+            if frame_id < 0:
+                continue
+            answer = str(row.get("answer") or "").replace("\r\n", "\n").replace("\r", "\n")
+            if not answer.strip():
+                continue
+            if len(answer) > 100:
+                raise ValueError(f"Q&A answer exceeds official 100-character limit ({len(answer)} chars)")
+            key = (video_id, frame_id, answer)
+            if key in seen:
+                continue
+            seen.add(key)
+            # Official CSV guidance accepts normal CSV quoting and explicitly says
+            # always quoting the Q&A answer field is the safest option. Escape
+            # embedded double quotes by doubling them per RFC-style CSV rules.
+            answer_csv = '"' + answer.replace('"', '""') + '"'
+            output.append(f"{video_id},{frame_id},{answer_csv}")
+        else:
+            raw_frames = row.get("frame_ids")
+            if not isinstance(raw_frames, list) or not raw_frames:
+                continue
+            frame_ids: list[int] = []
+            valid = True
+            for value in raw_frames:
+                try:
+                    frame_id = int(value)
+                except (TypeError, ValueError):
+                    valid = False
+                    break
+                if frame_id < 0:
+                    valid = False
+                    break
+                frame_ids.append(frame_id)
+            if not valid or not frame_ids:
+                continue
+            if any(b < a for a, b in zip(frame_ids, frame_ids[1:])):
+                raise ValueError(f"TRAKE frame IDs are not in chronological order for {video_id}: {frame_ids}")
+            key = (video_id, *frame_ids)
+            if key in seen:
+                continue
+            seen.add(key)
+            output.append(",".join([video_id, *(str(v) for v in frame_ids)]))
+
+    return output
+
+
+def _write_submission_export_file(task: str, rows: list[dict[str, Any]], query_no: int, query_id: str | None = None) -> dict[str, Any]:
+    task_name = str(task or "").strip().lower()
+    lines = _submission_export_lines(task_name, rows)
+    if not lines:
+        raise ValueError(f"No valid {task_name.upper()} submission rows are available to export")
+
+    ANSWER_DIR.mkdir(parents=True, exist_ok=True)
+    filename = _official_submission_filename(query_no, task_name, query_id)
+    path = ANSWER_DIR / filename
+    tmp = ANSWER_DIR / f".{filename}.{uuid.uuid4().hex[:6]}.tmp"
+    try:
+        tmp.write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
+        os.replace(tmp, path)
+    finally:
+        if tmp.exists():
+            tmp.unlink(missing_ok=True)
+    return {
+        "ok": True,
+        "task": task_name,
+        "query_no": int(query_no),
+        "count": len(lines),
+        "filename": filename,
+        "path": str(path),
+        "relative_path": f"answer/{filename}",
+        "preview": lines[:3],
+    }
+
+
 def run_kis_job(job_id: str, request: SearchRequest) -> None:
+    """Run KIS once, always retaining same-run Top-100 for official export."""
     jobs.patch(job_id, status="running", stage="KIS search")
     try:
+        requested = int(request.result_limit)
+        search_k = max(100, requested)
         if DEMO_MODE:
             time.sleep(0.35)
-            result = demo_kis_payload(request.query, request.result_limit)
+            full = demo_kis_payload(request.query, search_k)
+            visible = demo_kis_payload(request.query, requested)
+            visible["export_results"] = list(full.get("results") or [])[:100]
+            visible["export_strategy"] = "same_run_top100"
+            visible["mode"] = request.mode or "auto"
+            result = visible
         else:
             pipeline = kis_runtime.ensure()
             payload = pipeline.search(
                 request.query,
-                top_k=request.result_limit,
+                top_k=search_k,
                 search_mode=(request.mode or "auto"),
                 include_debug_rankings=False,
             )
-            result = normalize_kis_payload(payload, request.result_limit)
+            result = normalize_kis_payload(payload, requested)
+            full = normalize_kis_payload(payload, 100)
+            result["export_results"] = list(full.get("results") or [])[:100]
+            result["export_strategy"] = "same_run_top100"
         jobs.patch(job_id, status="done", stage="ready", result=result)
     except Exception as exc:
         jobs.patch(job_id, status="error", stage="failed", error=str(exc))
@@ -726,9 +1044,30 @@ def health() -> dict[str, Any]:
         "kis_loading": kis_runtime.loading,
         "kis_error": kis_runtime.error,
         "kis_profile": KIS_PROFILE,
+        "kis_temporal_kis_enabled": bool(
+            getattr(getattr(kis_runtime.pipeline, "config", None), "use_temporal_kis", KIS_PROFILE != "fast")
+        ),
         "shared_retrieval_loading": shared_retrieval.loading,
         "shared_retrieval_error": shared_retrieval.error,
         "runtime_status": (kis_runtime.pipeline.status() if kis_runtime.pipeline is not None else None),
+        "kis_export_build": KIS_EXPORT_BUILD,
+        "submission_export_build": SUBMISSION_EXPORT_BUILD,
+        "qa_model": os.getenv("AIC_QA_MODEL", "gpt-5.6-sol"),
+        "qa_reasoning": os.getenv("AIC_QA_REASONING", "medium"),
+        "trake_decomposer_model": os.getenv("TRAKE_OPENAI_MODEL", "gpt-5.6-sol"),
+        "trake_decomposer_reasoning": os.getenv("TRAKE_OPENAI_REASONING", "low"),
+        "trake_vlm_model": os.getenv("TRAKE_VLM_MODEL", "gpt-5.6-sol"),
+        "trake_vlm_reasoning_coarse": os.getenv("TRAKE_VLM_REASONING_COARSE", "low"),
+        "trake_vlm_reasoning_refine": os.getenv("TRAKE_VLM_REASONING_REFINE", "medium"),
+        "process_id": os.getpid(),
+        "project_root": str(ROOT),
+        "ui_dir": str(UI_DIR),
+        "kis_html_path": str(UI_DIR / "kis.html"),
+        "kis_js_path": str(UI_DIR / "kis.js"),
+        "qa_html_path": str(UI_DIR / "qa.html"),
+        "qa_js_path": str(UI_DIR / "qa.js"),
+        "trake_html_path": str(UI_DIR / "index.html"),
+        "trake_js_path": str(UI_DIR / "app.js"),
     }
 
 
@@ -752,6 +1091,242 @@ def kis_search(request: SearchRequest) -> dict[str, Any]:
     job_id = jobs.create(query, task="kis")
     executor.submit(run_kis_job, job_id, request)
     return {"job_id": job_id, "status": "queued"}
+
+
+@app.post("/api/kis/export-top100")
+def kis_export_top100(request: KISExportRequest) -> dict[str, Any]:
+    query = request.query.strip()
+    if not query:
+        raise HTTPException(400, "Query is empty")
+    mode = request.mode.strip().lower() or "auto"
+    if mode not in {"auto", "fast", "dual", "pe"}:
+        raise HTTPException(400, f"Unsupported KIS mode: {mode}")
+    job = jobs.latest_done(task="kis", query=query, mode=mode)
+    if not job and DEMO_MODE:
+        demo = demo_kis_payload(query, 100)
+        job = {"id": "demo", "result": {**demo, "export_results": list(demo.get("results") or [])[:100]}}
+    if not job:
+        raise HTTPException(409, "Run KIS Search first. Official export uses the exact same-run ranking and never reruns retrieval.")
+    result_payload = job.get("result") or {}
+    ranked = result_payload.get("export_results") or result_payload.get("results") or []
+    visible = result_payload.get("results") or []
+    if visible and ranked and str(visible[0].get("video_id")) != str(ranked[0].get("video_id")):
+        raise HTTPException(500, "KIS export invariant failed: exported Top-1 differs from visible Top-1")
+    try:
+        result = _write_kis_top100_file(query, mode, ranked, query_no=request.query_no, query_id=request.query_id)
+        result["strategy"] = "same_run_top100"
+        result["source_job_id"] = job.get("id")
+        result["visible_top_video"] = visible[0].get("video_id") if visible else None
+        result["export_top_video"] = ranked[0].get("video_id") if ranked else None
+        return result
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(500, str(exc)) from exc
+
+
+@app.post("/api/submission/export")
+def submission_export(request: SubmissionExportRequest) -> dict[str, Any]:
+    try:
+        return _write_submission_export_file(request.task, request.rows, request.query_no, request.query_id)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(500, str(exc)) from exc
+
+
+@app.post("/api/qa/export-top100")
+def qa_export_top100(request: QATop100ExportRequest) -> dict[str, Any]:
+    event_description = request.event_description.strip()
+    question = request.question.strip()
+    answer = request.answer
+    mode = request.mode.strip().lower() or "auto"
+    if not event_description:
+        raise HTTPException(400, "Event description is empty")
+    if not question:
+        raise HTTPException(400, "Question is empty")
+    if not answer.strip():
+        raise HTTPException(400, "Answer is empty")
+    if mode not in {"auto", "fast", "dual", "pe"}:
+        raise HTTPException(400, f"Unsupported Q&A mode: {mode}")
+    snapshot = _get_qa_snapshot(event_description, question, mode)
+    if not snapshot:
+        raise HTTPException(409, "Run Find evidence first. Export intentionally does not rerun Q&A retrieval because a rerun can change ranking.")
+    rows = []
+    for item in snapshot.get("results") or []:
+        if item.get("frame_id") is None or not bool(item.get("frame_mapping_valid", True)):
+            continue
+        rows.append({"video_id": item.get("video_id"), "frame_id": item.get("frame_id"), "answer": answer})
+        if len(rows) >= 100:
+            break
+    try:
+        result = _write_submission_export_file("qa", rows, request.query_no, request.query_id)
+        result["strategy"] = "same_run_q_and_a_evidence_snapshot"
+        result["requested"] = 100
+        result["available_same_run"] = len(snapshot.get("results") or [])
+        return result
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(500, str(exc)) from exc
+
+
+@app.post("/api/trake/export-top100")
+def trake_export_top100(request: TrakeTop100ExportRequest) -> dict[str, Any]:
+    query = request.query.strip()
+    mode = request.mode.strip().lower() or "deep"
+    if not query:
+        raise HTTPException(400, "Query is empty")
+    if mode not in {"fast", "deep"}:
+        raise HTTPException(400, f"Unsupported TRAKE mode: {mode}")
+
+    # V9: bind export to the exact search job that produced the currently
+    # rendered UI.  Falling back to latest_done(query, mode) is kept only for
+    # backward compatibility with an older frontend.
+    job = None
+    if request.job_id:
+        candidate = jobs.get(str(request.job_id).strip())
+        if candidate is None:
+            raise HTTPException(409, "Current TRAKE search job is no longer available. Run Search once, then Export without rerunning.")
+        if str(candidate.get("task") or "") != "trake":
+            raise HTTPException(409, "Current job is not a TRAKE search")
+        if str(candidate.get("status") or "") != "done":
+            raise HTTPException(409, "Current TRAKE search is not finished yet")
+        job = candidate
+    else:
+        job = jobs.latest_done(task="trake", query=query, mode=mode)
+
+    if not job:
+        raise HTTPException(409, "Run TRAKE Search first. No CSV was written; any previously opened CSV is stale.")
+
+    result_payload = job.get("result") or {}
+    job_query = str(job.get("query") or "").strip()
+    if job_query != query:
+        raise HTTPException(409, "The visible query no longer matches the search job. Run Search again before Export.")
+    job_mode = str(result_payload.get("mode") or mode).strip().lower()
+    if job_mode and job_mode != mode:
+        raise HTTPException(409, "The visible TRAKE mode no longer matches the search job. Run Search again before Export.")
+
+    ranked = list(result_payload.get("export_results") or result_payload.get("results") or [])
+    visible_backend = list(result_payload.get("results") or [])
+    if not ranked:
+        raise HTTPException(409, "The current TRAKE job contains no exportable ranked results")
+
+    def _vid(value: Any) -> str:
+        text = str(value or "").strip()
+        return text[:-4] if text.lower().endswith(".mp4") else text
+
+    event_count = len(result_payload.get("events") or [])
+    if event_count <= 0 and visible_backend:
+        event_count = len(visible_backend[0].get("sequence") or [])
+
+    ranked_by_vid = {_vid(item.get("video_id")): item for item in ranked if _vid(item.get("video_id"))}
+    rows: list[dict[str, Any]] = []
+    seen: set[str] = set()
+
+    # The browser prefix is the source of truth for what the operator is
+    # actually looking at.  It also carries manual event-frame edits.
+    for pos, raw in enumerate(request.visible_rows or [], start=1):
+        vid = _vid(raw.get("video_id"))
+        if not vid or vid in seen:
+            continue
+        if vid not in ranked_by_vid:
+            raise HTTPException(409, f"Visible rank #{pos} ({vid}) does not belong to the current search job. Refresh/Search again before Export.")
+        raw_frames = list(raw.get("frame_ids") or [])
+        if event_count and len(raw_frames) != event_count:
+            raise HTTPException(400, f"Visible rank #{pos} ({vid}) has {len(raw_frames)} frames but TRAKE requires {event_count}")
+        frame_ids: list[int] = []
+        for value in raw_frames:
+            try:
+                ivalue = int(value)
+            except (TypeError, ValueError):
+                raise HTTPException(400, f"Visible rank #{pos} ({vid}) contains a non-integer frame ID")
+            if ivalue < 0:
+                raise HTTPException(400, f"Visible rank #{pos} ({vid}) contains a negative frame ID")
+            frame_ids.append(ivalue)
+        if not frame_ids:
+            raise HTTPException(400, f"Visible rank #{pos} ({vid}) has no valid original frame IDs")
+        rows.append({"video_id": vid, "frame_ids": frame_ids})
+        seen.add(vid)
+        if len(rows) >= 100:
+            break
+
+    # If an older frontend did not provide a visible prefix, preserve the
+    # backend's exact final visible order before the same-run tail.
+    if not rows:
+        for item in visible_backend:
+            vid = _vid(item.get("video_id"))
+            if not vid or vid in seen:
+                continue
+            frame_ids = []
+            valid = True
+            for frame in item.get("sequence") or []:
+                value = frame.get("frame_id")
+                if value is None or not bool(frame.get("frame_mapping_valid", True)):
+                    valid = False
+                    break
+                try:
+                    ivalue = int(value)
+                except (TypeError, ValueError):
+                    valid = False
+                    break
+                if ivalue < 0:
+                    valid = False
+                    break
+                frame_ids.append(ivalue)
+            if valid and frame_ids:
+                rows.append({"video_id": vid, "frame_ids": frame_ids})
+                seen.add(vid)
+
+    # Append only the hidden same-run tail.  Never rerun decomposition/VLM.
+    for item in ranked:
+        if len(rows) >= 100:
+            break
+        vid = _vid(item.get("video_id"))
+        if not vid or vid in seen:
+            continue
+        frame_ids = []
+        valid = True
+        for frame in item.get("sequence") or []:
+            value = frame.get("frame_id")
+            if value is None or not bool(frame.get("frame_mapping_valid", True)):
+                valid = False
+                break
+            try:
+                ivalue = int(value)
+            except (TypeError, ValueError):
+                valid = False
+                break
+            if ivalue < 0:
+                valid = False
+                break
+            frame_ids.append(ivalue)
+        if not valid or not frame_ids:
+            continue
+        if event_count and len(frame_ids) != event_count:
+            continue
+        rows.append({"video_id": vid, "frame_ids": frame_ids})
+        seen.add(vid)
+
+    try:
+        result = _write_submission_export_file("trake", rows, request.query_no, request.query_id)
+        result["strategy"] = "exact_job_exact_ui_prefix_plus_same_run_tail"
+        result["requested"] = 100
+        result["available_same_run"] = len(ranked)
+        result["source_job_id"] = job.get("id")
+        result["ui_prefix_count"] = len(request.visible_rows or [])
+        visible_top = _vid((request.visible_rows or [{}])[0].get("video_id")) if request.visible_rows else _vid((visible_backend or [{}])[0].get("video_id"))
+        result["visible_top_video"] = visible_top or None
+        result["export_top_video"] = rows[0].get("video_id") if rows else None
+        if result["visible_top_video"] != result["export_top_video"]:
+            raise RuntimeError(f"Export invariant failed: UI={result['visible_top_video']} export={result['export_top_video']}")
+        return result
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(500, str(exc)) from exc
 
 
 @app.post("/api/kis/similar")
@@ -792,30 +1367,31 @@ def qa_evidence(request: QAEvidenceRequest) -> dict[str, Any]:
     if not question:
         raise HTTPException(400, "Question is empty")
     try:
+        requested = int(request.result_limit)
+        search_k = max(100, requested)
         if DEMO_MODE:
-            base = demo_kis_payload(event_description, request.result_limit)
-            base["task"] = "qa_evidence"
-            base["event_description"] = event_description
-            base["question"] = question
-            base["candidate_videos"] = [
-                {"video_id": "L26_V406", "video_rank": 1, "first_rank": 1, "hits": 4}
-            ]
-            base["text_evidence"] = [
-                {
-                    "modality": "asr", "rank": 1, "video_id": "L26_V406",
-                    "keyframe_id": "084", "text": "Demo speech evidence for the question.",
-                    "timestamp_seconds": 63.0, "start_sec": 61.5, "end_sec": 64.5,
-                }
-            ]
-            return base
+            full = demo_kis_payload(event_description, search_k)
+            full["task"] = "qa_evidence"
+            full["event_description"] = event_description
+            full["question"] = question
+            full["candidate_videos"] = [{"video_id": "L26_V406", "video_rank": 1, "first_rank": 1, "hits": 4}]
+            full["text_evidence"] = [{
+                "modality": "asr", "rank": 1, "video_id": "L26_V406",
+                "keyframe_id": "084", "text": "Demo speech evidence for the question.",
+                "timestamp_seconds": 63.0, "start_sec": 61.5, "end_sec": 64.5,
+            }]
+            _remember_qa_snapshot(event_description, question, (request.mode or "auto"), full)
+            visible = dict(full)
+            visible["results"] = list(full.get("results") or [])[:requested]
+            return visible
         qa = qa_runtime.ensure()
         payload = qa.collect_evidence(
             event_description,
             question,
-            top_k=request.result_limit,
+            top_k=search_k,
             search_mode=(request.mode or "auto"),
         )
-        normalized = normalize_kis_payload(
+        normalized_full = normalize_kis_payload(
             {
                 "task": "qa_evidence",
                 "query_original": payload.get("event_description"),
@@ -825,14 +1401,17 @@ def qa_evidence(request: QAEvidenceRequest) -> dict[str, Any]:
                 "diagnostics": payload.get("diagnostics") or {},
                 "config": {},
             },
-            request.result_limit,
+            100,
         )
-        normalized["event_description"] = payload.get("event_description")
-        normalized["question"] = payload.get("question")
-        normalized["retrieval_query"] = payload.get("retrieval_query")
-        normalized["candidate_videos"] = payload.get("candidate_videos") or []
-        normalized["text_evidence"] = payload.get("text_evidence") or []
-        return normalized
+        normalized_full["event_description"] = payload.get("event_description")
+        normalized_full["question"] = payload.get("question")
+        normalized_full["retrieval_query"] = payload.get("retrieval_query")
+        normalized_full["candidate_videos"] = payload.get("candidate_videos") or []
+        normalized_full["text_evidence"] = payload.get("text_evidence") or []
+        _remember_qa_snapshot(event_description, question, (request.mode or "auto"), normalized_full)
+        visible = dict(normalized_full)
+        visible["results"] = list(normalized_full.get("results") or [])[:requested]
+        return visible
     except ValueError as exc:
         raise HTTPException(400, str(exc)) from exc
     except Exception as exc:
@@ -932,12 +1511,30 @@ if UI_DIR.exists():
     app.mount("/assets", StaticFiles(directory=UI_DIR), name="ui-assets")
 
 
+def _serve_task_page_with_export_hotfix(path: Path, task: str) -> HTMLResponse:
+    if not path.exists():
+        raise HTTPException(404, f"{path.name} missing")
+    html = path.read_text(encoding="utf-8")
+    marker = f'<script src="/assets/task_export_hotfix.js?v={SUBMISSION_EXPORT_BUILD}&task={task}"></script>'
+    if marker not in html:
+        if "</body>" in html:
+            html = html.replace("</body>", marker + "\n</body>", 1)
+        else:
+            html += marker
+    return HTMLResponse(
+        html,
+        headers={
+            "Cache-Control": "no-store, no-cache, must-revalidate, max-age=0",
+            "Pragma": "no-cache",
+            "Expires": "0",
+            "X-AIC-Submission-Export-Build": SUBMISSION_EXPORT_BUILD,
+        },
+    )
+
+
 @app.get("/qa")
 def qa_page():
-    path = UI_DIR / "qa.html"
-    if not path.exists():
-        raise HTTPException(404, "ui/qa.html missing")
-    return FileResponse(path)
+    return _serve_task_page_with_export_hotfix(UI_DIR / "qa.html", "qa")
 
 
 @app.get("/kis")
@@ -945,12 +1542,19 @@ def kis_page():
     path = UI_DIR / "kis.html"
     if not path.exists():
         raise HTTPException(404, "ui/kis.html missing")
-    return FileResponse(path)
+    # Local competition UI changes frequently; never let a stale HTML shell
+    # keep pointing at an older JS/CSS build. Asset URLs are versioned too.
+    return FileResponse(
+        path,
+        headers={
+            "Cache-Control": "no-store, no-cache, must-revalidate, max-age=0",
+            "Pragma": "no-cache",
+            "Expires": "0",
+            "X-AIC-KIS-Build": KIS_EXPORT_BUILD,
+        },
+    )
 
 
 @app.get("/")
 def index():
-    path = UI_DIR / "index.html"
-    if not path.exists():
-        raise HTTPException(404, "ui/index.html missing")
-    return FileResponse(path)
+    return _serve_task_page_with_export_hotfix(UI_DIR / "index.html", "trake")

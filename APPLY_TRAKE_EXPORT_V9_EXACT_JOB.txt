@@ -1,0 +1,63 @@
+AIC2026 TRAKE EXPORT V9 — EXACT CURRENT JOB / EXACT UI PREFIX
+
+ROOT CAUSE
+Ảnh lỗi cho thấy nút Export báo:
+"Export failed: Run TRAKE Search first..."
+
+Trong khi UI vẫn đang hiển thị kết quả TRAKE hiện tại.
+CSV đang mở vì vậy là FILE CŨ từ một export trước, không phải kết quả của màn hình hiện tại.
+Đó là lý do UI #1 = L24_V029 nhưng CSV lại bắt đầu bằng L24_V035.
+
+Nguyên nhân code:
+Endpoint cũ tìm job bằng query + mode (latest_done). Cách lookup này có thể không tìm
+đúng job đang render trên browser. Khi lookup fail, endpoint KHÔNG ghi CSV mới, nhưng
+file cũ cùng tên vẫn còn trong answer/ nên nhìn như export sai ranking.
+
+V9 FIX
+1. Browser giữ exact job_id từ chính lần Search đang hiển thị.
+2. Export gửi exact job_id đó lên server, không lookup bằng query/mode nữa.
+3. Browser gửi exact visible prefix theo đúng thứ tự card đang thấy.
+4. Visible prefix dùng luôn frame_id đã chỉnh thủ công trong inspector.
+5. Server validate visible video phải thuộc đúng job đó.
+6. Sau visible prefix mới append hidden same-run DANTE tail tới tối đa 100.
+7. Không rerun decomposition/VLM.
+8. Invariant bắt buộc:
+   CSV row #1 video == UI card #1 video.
+   Nếu sai => export FAIL và KHÔNG ghi file.
+9. Nếu export fail, thông báo nói rõ file đang mở trước đó là stale file.
+10. Alt+E được capture một lần, tránh app.js và hotfix cùng export hai lần.
+
+CÀI
+1. Ctrl+C tắt UI.
+2. Giải nén ZIP trực tiếp đè vào:
+   E:\Projects\AIC2026\AIC2026
+3. Chạy:
+   python scripts\run_ui.py
+4. Ctrl+F5 trang TRAKE.
+5. BẮT BUỘC Search lại query TRAKE một lần sau khi cài V9.
+6. Bấm nút:
+   Export TRAKE EXACT ≤100 CSV
+7. Status thành công phải hiện dạng:
+   EXACT export N/100 · #1 Lxx_Vxxx · job <id> → answer/query-XX-trake.csv
+8. Mở CSV và check dòng đầu phải cùng video với card #1 trên UI.
+
+BUILD
+trake-export-exact-job-v9-20260820
+
+VALIDATION
+- Python compile: PASS
+- app.js syntax: PASS
+- task_export_hotfix.js syntax: PASS
+- First-party tests: 130 passed
+- Focused exact-job export test:
+  UI order L24_V029, L24_V038, L24_V033
+  raw DANTE tail L24_V035, L24_V037, ...
+  => CSV bắt buộc:
+     #1 L24_V029
+     #2 L24_V038
+     #3 L24_V033
+     #4 L24_V035
+     #5 L24_V037
+  PASS
+- Manual UI frame edit in visible #1 is preserved in CSV: PASS
+- Stale visible video from another job is rejected: PASS

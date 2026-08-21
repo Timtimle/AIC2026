@@ -1,0 +1,89 @@
+warning: in the working copy of '.gitignore', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'README.md', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'docs/SUBMISSION_NOTES.md', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'scripts/build_kis_text_index.py', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'scripts/eval_kis.py', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'scripts/eval_trake_vlm_batch.py', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'scripts/eval_trake_vlm_benchmark24.py', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'scripts/install_trake_vlm_pipeline.py', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'scripts/rerank_trake_vlm.py', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'scripts/run_ui.py', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'scripts/validate_kis_data.py', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'src/api/server.py', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'src/retrieval/engine.py', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'src/retrieval/siglip.py', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'src/tasks/kis/config.py', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'src/tasks/kis/fusion.py', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'src/tasks/kis/object_branch.py', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'src/tasks/kis/pe_backend.py', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'src/tasks/kis/pipeline.py', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'src/tasks/kis/routing.py', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'src/tasks/kis/text_index.py', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'src/tasks/kis/text_utils.py', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'src/tasks/qa/pipeline.py', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'src/tasks/trake/config.py', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'src/tasks/trake/decomposer.py', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'src/tasks/trake/event_retrieval.py', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'src/tasks/trake/global_rescue.py', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'src/tasks/trake/multimodal.py', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'src/tasks/trake/pipeline.py', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'src/tasks/trake/vlm_reranker.py', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'tests/test_final_consolidation_v9.py', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'tests/test_kis_fusion.py', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'tests/test_kis_ocr_generalized.py', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'tests/test_kis_routing.py', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'tests/test_qa_pipeline.py', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'tests/test_trake_global_rescue.py', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'tests/test_ui_inspection_contract.py', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'ui/app.js', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'ui/index.html', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'ui/kis.html', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'ui/kis.js', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'ui/qa.html', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'ui/qa.js', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'ui/styles.css', LF will be replaced by CRLF the next time Git touches it
+ .gitignore                            |   4 [32m+[m
+ README.md                             |   8 [32m+[m
+ docs/SUBMISSION_NOTES.md              |  24 [32m+[m[31m-[m
+ scripts/build_kis_text_index.py       |  14 [32m+[m[31m-[m
+ scripts/eval_kis.py                   |   6 [32m+[m
+ scripts/eval_trake_vlm_batch.py       |   2 [32m+[m[31m-[m
+ scripts/eval_trake_vlm_benchmark24.py |   2 [32m+[m[31m-[m
+ scripts/install_trake_vlm_pipeline.py | 408 [32m+++[m[31m-----------------[m
+ scripts/rerank_trake_vlm.py           |   8 [32m+[m[31m-[m
+ scripts/run_ui.py                     | 139 [32m++++++[m[31m-[m
+ scripts/validate_kis_data.py          |   4 [32m+[m[31m-[m
+ src/api/server.py                     | 682 [32m++++++++++++++++++++++++++++++++[m[31m--[m
+ src/retrieval/engine.py               |  19 [32m+[m[31m-[m
+ src/retrieval/siglip.py               |  88 [32m+++[m[31m--[m
+ src/tasks/kis/config.py               |  26 [32m++[m
+ src/tasks/kis/fusion.py               |  71 [32m++++[m
+ src/tasks/kis/object_branch.py        | 103 [32m+++++[m
+ src/tasks/kis/pe_backend.py           | 164 [32m+++++[m[31m---[m
+ src/tasks/kis/pipeline.py             |  61 [32m++[m[31m-[m
+ src/tasks/kis/routing.py              |   9 [32m+[m[31m-[m
+ src/tasks/kis/text_index.py           |   9 [32m+[m[31m-[m
+ src/tasks/kis/text_utils.py           |  67 [32m+++[m[31m-[m
+ src/tasks/qa/pipeline.py              | 417 [32m++++++++++++++++++[m[31m---[m
+ src/tasks/trake/config.py             |  24 [32m+[m[31m-[m
+ src/tasks/trake/decomposer.py         |  94 [32m++++[m[31m-[m
+ src/tasks/trake/event_retrieval.py    |  31 [32m+[m[31m-[m
+ src/tasks/trake/global_rescue.py      |  14 [32m+[m[31m-[m
+ src/tasks/trake/multimodal.py         |  46 [32m++[m[31m-[m
+ src/tasks/trake/pipeline.py           |  62 [32m+++[m[31m-[m
+ src/tasks/trake/vlm_reranker.py       | 173 [32m+++++[m[31m----[m
+ tests/test_final_consolidation_v9.py  |   4 [32m+[m[31m-[m
+ tests/test_kis_fusion.py              |  32 [32m++[m
+ tests/test_kis_ocr_generalized.py     |  54 [32m+++[m
+ tests/test_kis_routing.py             |  15 [32m+[m
+ tests/test_qa_pipeline.py             | 406 [32m++++++++++++++++++++[m
+ tests/test_trake_global_rescue.py     |  20 [32m+[m
+ tests/test_ui_inspection_contract.py  |  15 [32m+[m[31m-[m
+ ui/app.js                             |  65 [32m+++[m[31m-[m
+ ui/index.html                         |   5 [32m+[m[31m-[m
+ ui/kis.html                           |  11 [32m+[m[31m-[m
+ ui/kis.js                             |  76 [32m+++[m[31m-[m
+ ui/qa.html                            |   7 [32m+[m[31m-[m
+ ui/qa.js                              |  59 [32m++[m[31m-[m
+ ui/styles.css                         |  95 [32m++++[m[31m-[m
+ 44 files changed, 2943 insertions(+), 700 deletions(-)

@@ -1,11 +1,11 @@
 from __future__ import annotations
 
+import copy
 import json
 import os
 import re
 from typing import Any
 
-from openai import OpenAI
 
 from .schemas import TrakeDecomposition, TrakeEvent
 
@@ -76,6 +76,50 @@ def _expected_min_events(query: str) -> int:
     marker_count = sum(normalized.count(marker) for marker in _TEMPORAL_MARKERS)
     return max(1, min(8, marker_count + 1))
 
+_EXPLICIT_EVENT_RE = re.compile(r"(?<![A-Za-z0-9_])E\s*(\d+)\s*:\s*", re.IGNORECASE)
+
+
+def _extract_explicit_event_blocks(query: str) -> list[dict[str, str]]:
+    """Extract user-authored E1:/E2:/... blocks without inventing boundaries.
+
+    AIC TRAKE queries often already specify the exact event count.  Those labels
+    are authoritative for submission because the scorer requires exactly one
+    frame per requested event.  We therefore preserve *each labeled block as
+    one event*, even when a block contains multiple clauses/actions.
+
+    Duplicate/mistyped labels are tolerated: block order is what matters and
+    downstream IDs are normalized to E1..En.
+    """
+    text = str(query or "")
+    matches = list(_EXPLICIT_EVENT_RE.finditer(text))
+    if not matches:
+        return []
+
+    blocks: list[dict[str, str]] = []
+    for i, match in enumerate(matches):
+        end = matches[i + 1].start() if i + 1 < len(matches) else len(text)
+        body = text[match.end():end].strip().strip(";|")
+        if not body:
+            continue
+        blocks.append({
+            "source_label": f"E{match.group(1)}",
+            "text": _clean_text(body),
+        })
+    return blocks
+
+
+def _schema_for_query(query: str) -> dict[str, Any]:
+    schema = copy.deepcopy(_TRAKE_JSON_SCHEMA)
+    blocks = _extract_explicit_event_blocks(query)
+    if blocks:
+        # Structured Outputs now makes the explicit event-count contract hard,
+        # not merely a prompt preference.  This prevents E4 from being split
+        # into E4+E5 and producing an invalid TRAKE submission column count.
+        events_schema = schema["properties"]["events"]
+        events_schema["minItems"] = len(blocks)
+        events_schema["maxItems"] = len(blocks)
+    return schema
+
 
 _TRAKE_JSON_SCHEMA: dict[str, Any] = {
     "type": "object",
@@ -136,6 +180,10 @@ class TrakeDecomposer:
         self.model_id = model_id or os.getenv("TRAKE_OPENAI_MODEL", "gpt-5.6-sol")
         self.reasoning_effort = os.getenv("TRAKE_OPENAI_REASONING", "low")
         self.max_attempts = max(1, int(os.getenv("TRAKE_DECOMPOSE_MAX_ATTEMPTS", "2")))
+        try:
+            from openai import OpenAI
+        except Exception as exc:
+            raise RuntimeError("OpenAI SDK missing: python -m pip install -U openai") from exc
         self.client = OpenAI()
         self.last_usage: dict[str, int] = {}
         self.last_attempts = 0
@@ -147,11 +195,14 @@ class TrakeDecomposer:
             "The input may be Vietnamese or English. Convert the full narrative to faithful English "
             "and decompose it into ordered, temporally distinct events. Never add facts. Never invent "
             "people, audiences, locations, objects, actions, text, speech, counts, attributes, or relations. "
-            "Preserve the source event order exactly. Temporal connectors such as then, afterward, next, "
-            "later, finally, before, and their Vietnamese equivalents normally indicate separate events "
-            "when they connect distinct actions. Do not merge distinct sequential actions into one event. "
-            "Do not over-split a single atomic action. Resolve pronouns only from explicit source facts so "
-            "each event is independently searchable.\n\n"
+            "Preserve the source event order exactly. If the source explicitly labels events as E1:, E2:, ... "
+            "those labeled blocks are AUTHORITATIVE: return exactly one output event for each labeled block, "
+            "in the same order. NEVER split one labeled block into multiple events and NEVER merge two labeled "
+            "blocks, even when a single labeled block contains multiple clauses or actions. For unlabeled queries, "
+            "temporal connectors such as then, afterward, next, later, finally, before, and their Vietnamese "
+            "equivalents normally indicate separate events when they connect distinct actions. Do not merge "
+            "distinct sequential actions into one event. Do not over-split a single atomic action. Resolve "
+            "pronouns only from explicit source facts so each event is independently searchable.\n\n"
             "query_english: faithful English rendering of the whole source narrative, not a summary.\n"
             "context: short shared context using explicit facts only.\n"
             "For each event:\n"
@@ -174,6 +225,17 @@ class TrakeDecomposer:
 
     def _call_api(self, query_original: str, retry_note: str | None = None) -> dict[str, Any]:
         user_input = f"TRAKE QUERY:\n{query_original}"
+        explicit_blocks = _extract_explicit_event_blocks(query_original)
+        if explicit_blocks:
+            contract = "\n".join(
+                f"{i}. {block['source_label']}: {block['text']}"
+                for i, block in enumerate(explicit_blocks, start=1)
+            )
+            user_input += (
+                f"\n\nEXPLICIT EVENT CONTRACT: The source contains exactly {len(explicit_blocks)} "
+                "labeled event blocks. Return exactly that many events, one-to-one, without splitting or merging.\n"
+                f"{contract}"
+            )
         if retry_note:
             user_input += f"\n\nVALIDATION NOTE:\n{retry_note}"
 
@@ -187,7 +249,7 @@ class TrakeDecomposer:
                     "type": "json_schema",
                     "name": "trake_decomposition",
                     "strict": True,
-                    "schema": _TRAKE_JSON_SCHEMA,
+                    "schema": _schema_for_query(query_original),
                 },
                 "verbosity": "low",
             },
@@ -219,6 +281,8 @@ class TrakeDecomposer:
         return parsed
 
     def _validated_generate(self, query_original: str) -> dict[str, Any]:
+        explicit_blocks = _extract_explicit_event_blocks(query_original)
+        expected_exact = len(explicit_blocks) if explicit_blocks else None
         expected_min = _expected_min_events(query_original)
         retry_note: str | None = None
         last_parsed: dict[str, Any] | None = None
@@ -229,6 +293,17 @@ class TrakeDecomposer:
             last_parsed = parsed
             events = parsed.get("events")
             event_count = len(events) if isinstance(events, list) else 0
+
+            if expected_exact is not None:
+                if event_count == expected_exact:
+                    return parsed
+                if attempt < self.max_attempts:
+                    retry_note = (
+                        f"The source explicitly defines exactly {expected_exact} labeled event blocks, but the "
+                        f"previous output contained {event_count}. Return ONE output event per labeled block; "
+                        "do not split a labeled block even if it contains multiple actions."
+                    )
+                continue
 
             if event_count >= expected_min:
                 return parsed
@@ -242,6 +317,11 @@ class TrakeDecomposer:
 
         assert last_parsed is not None
         actual = len(last_parsed.get("events", [])) if isinstance(last_parsed.get("events"), list) else 0
+        if expected_exact is not None:
+            raise RuntimeError(
+                f"TRAKE decomposition violated explicit event contract: expected exactly {expected_exact} "
+                f"events from E-labels, got {actual}."
+            )
         raise RuntimeError(
             f"TRAKE decomposition failed temporal validation: expected at least {expected_min} "
             f"events from explicit temporal transitions, got {actual}."

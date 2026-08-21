@@ -10,7 +10,9 @@ class TrakeConfig:
 
     # TRAKE_VLM_CONFIG
     use_vlm_reranker: bool = True
-    vlm_model: str = "gpt-4.1"
+    vlm_model: str = "gpt-5.6-sol"
+    vlm_reasoning_coarse: str = "low"
+    vlm_reasoning_refine: str = "medium"
     vlm_top_k: int = 20
     vlm_refine_top: int = 5
     vlm_refine_frames_per_event: int = 3
@@ -94,7 +96,27 @@ class TrakeConfig:
                 return default
             return raw.strip().lower() not in {"0", "false", "no", "off"}
 
+        def reasoning(name: str, default: str) -> str:
+            value = (os.getenv(name, default) or default).strip().lower()
+            return value if value in {"none", "minimal", "low", "medium", "high"} else default
+
         return cls(
+            use_vlm_reranker=flag("TRAKE_USE_VLM_RERANKER", True),
+            vlm_model=(os.getenv("TRAKE_VLM_MODEL", "gpt-5.6-sol") or "gpt-5.6-sol").strip(),
+            vlm_reasoning_coarse=reasoning("TRAKE_VLM_REASONING_COARSE", "low"),
+            vlm_reasoning_refine=reasoning("TRAKE_VLM_REASONING_REFINE", "medium"),
+            vlm_top_k=int(os.getenv("TRAKE_VLM_TOP_K", "20")),
+            vlm_refine_top=int(os.getenv("TRAKE_VLM_REFINE_TOP", "5")),
+            vlm_refine_frames_per_event=int(os.getenv("TRAKE_VLM_REFINE_FRAMES_PER_EVENT", "3")),
+            vlm_refine_frame_radius=int(os.getenv("TRAKE_VLM_REFINE_FRAME_RADIUS", "4")),
+            vlm_refine_dante_top=int(os.getenv("TRAKE_VLM_REFINE_DANTE_TOP", "5")),
+            vlm_refine_pool_max=int(os.getenv("TRAKE_VLM_REFINE_POOL_MAX", "8")),
+            use_dante_topk_safety=flag("TRAKE_USE_DANTE_SAFETY", True),
+            dante_safety_top_k=int(os.getenv("TRAKE_DANTE_SAFETY_TOP_K", "3")),
+            dante_safety_final_k=int(os.getenv("TRAKE_DANTE_SAFETY_FINAL_K", "5")),
+            use_global_siglip_rescue=flag("TRAKE_USE_GLOBAL_SIGLIP_RESCUE", True),
+            global_siglip_rescue_k=int(os.getenv("TRAKE_GLOBAL_SIGLIP_RESCUE_K", "30")),
+            global_siglip_rescue_coverage_ratio=float(os.getenv("TRAKE_GLOBAL_SIGLIP_RESCUE_COVERAGE", "1.0")),
             use_multimodal_evidence=flag("TRAKE_USE_MULTIMODAL", True),
             use_ocr=flag("TRAKE_USE_OCR", True),
             use_object=flag("TRAKE_USE_OBJECT", True),

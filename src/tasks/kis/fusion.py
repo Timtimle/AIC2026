@@ -91,3 +91,74 @@ def multimodal_rrf(
     for rank, item in enumerate(ranked, start=1):
         item["rank"] = rank
     return ranked
+
+
+def query_adaptive_auxiliary_weights(
+    base_results: list[dict[str, Any]],
+    auxiliary: list[tuple[str, list[dict[str, Any]], float]],
+    *,
+    query_route: dict[str, bool] | None = None,
+    agreement_top_k: int = 100,
+    max_multiplier: float = 1.35,
+) -> tuple[list[tuple[str, list[dict[str, Any]], float]], dict[str, dict[str, float]]]:
+    """Zero-shot query-adaptive mixture for *research/best* KIS mode.
+
+    This is deliberately conservative and never creates a new branch or raises
+    one beyond ``max_multiplier`` times its validated base weight.  Reliability
+    comes from two query-local signals that do not require fitting on benchmark
+    labels:
+
+    1. route relevance (e.g. literal-text intent for OCR, speech intent for
+       ASR, explicit count/spatial intent for detector evidence); and
+    2. top-list agreement with the faithful visual branch.
+
+    The production ``competition`` profile keeps fixed weights.  ``best`` may
+    enable this policy for ablation, inspired by mixture-of-retrievers systems
+    where heterogeneous retrievers are weighted per query rather than globally.
+    """
+    route = dict(query_route or {})
+    cap = max(1.0, float(max_multiplier))
+    depth = max(1, int(agreement_top_k))
+    base_ids = {
+        int(row["index"])
+        for row in base_results[:depth]
+        if row.get("index") is not None
+    }
+
+    adapted: list[tuple[str, list[dict[str, Any]], float]] = []
+    diagnostics: dict[str, dict[str, float]] = {}
+    for raw_name, rows, raw_weight in auxiliary:
+        name = str(raw_name)
+        weight = max(0.0, float(raw_weight))
+        route_bonus = 0.0
+        if name.startswith("ocr") and route.get("ocr"):
+            route_bonus = 0.16 if name == "ocr_exact" else (0.10 if name == "ocr_strong" else 0.05)
+        elif name == "asr" and route.get("speech"):
+            route_bonus = 0.12
+        elif name == "object" and (route.get("count") or route.get("spatial")):
+            route_bonus = 0.10
+        elif name == "pe_core" and route.get("long_query"):
+            route_bonus = 0.06
+
+        branch_ids = {
+            int(row["index"])
+            for row in rows[:depth]
+            if row.get("index") is not None
+        }
+        denom = max(1, min(len(branch_ids), len(base_ids)))
+        overlap = len(base_ids & branch_ids) / float(denom) if base_ids and branch_ids else 0.0
+        # Agreement can only provide a modest extra confidence boost. Exact OCR
+        # rescues remain useful even when they are absent from the visual top-k.
+        agreement_bonus = 0.12 * (overlap ** 0.5)
+        multiplier = min(cap, 1.0 + route_bonus + agreement_bonus)
+        effective = weight * multiplier
+        adapted.append((name, rows, effective))
+        diagnostics[name] = {
+            "base_weight": weight,
+            "route_bonus": route_bonus,
+            "top_overlap": overlap,
+            "agreement_bonus": agreement_bonus,
+            "multiplier": multiplier,
+            "effective_weight": effective,
+        }
+    return adapted, diagnostics

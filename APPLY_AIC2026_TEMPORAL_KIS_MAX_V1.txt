@@ -1,0 +1,47 @@
+AIC2026 TEMPORAL-KIS MAX V1
+===========================
+
+BASE
+- Built on the user's current V10 N-event / GPT-5.6 consolidated source.
+- No data, models, indexes, outputs or .git are included.
+
+INSTALL
+1. Ctrl+C to stop the current UI.
+2. Extract this ZIP DIRECTLY over:
+     E:\Projects\AIC2026\AIC2026
+   Choose Replace files.
+3. Start:
+     python scripts\run_ui.py
+4. Open:
+     http://127.0.0.1:8000/kis
+5. Ctrl+F5 once. The KIS build should be:
+     temporal-kis-v1-20260820
+
+USE
+- KIS AUTO / DUAL: high-confidence Temporal-KIS routing is enabled.
+- KIS FAST: unchanged, Temporal-KIS OFF.
+- When routed, the UI shows TEMP×N and +TEMP.
+- Submission output is STILL normal KIS: video_id,frame_id.
+
+IMPORTANT
+- No KIS query is converted into a TRAKE submission.
+- Stage count N is dynamic (up to the configured safety cap, default 12).
+- Export/ranking code and canonical frame_id mapping remain unchanged.
+- The branch is fail-open; normal KIS remains available if temporal logic fails.
+
+REAL-MACHINE ABLATION
+Run on a benchmark with GT:
+  python scripts\eval_temporal_kis_ablation.py <benchmark.json> --search-mode auto --top-k 100
+
+Dry-run query routing only:
+  python scripts\diagnose_temporal_kis.py --dir <query-folder>
+
+VALIDATION IN THIS BUILD
+- 147 first-party tests passed
+- Python compile PASS
+- JS syntax PASS
+- router audit on supplied 18 KIS queries: temporal = p1-12, p1-13, p1-14, p1-25
+- q24 list-order false positive avoided
+- synthetic temporal-order rescue + RRF test PASS
+
+See docs/TEMPORAL_KIS_V1.md for architecture, research basis, limits and rollback.

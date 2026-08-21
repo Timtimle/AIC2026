@@ -3,6 +3,7 @@ from __future__ import annotations
 import gc
 import json
 import os
+import threading
 from collections import OrderedDict
 from pathlib import Path
 from typing import Any
@@ -47,6 +48,7 @@ class PECoreBackend:
         self.tokenizer = None
         self._text_cache: OrderedDict[str, np.ndarray] = OrderedDict()
         self._text_cache_max = 512
+        self._encode_lock = threading.RLock()
         self.model_info: dict[str, Any] = {}
 
         feature_path = self.index_dir / "features.npy"
@@ -154,62 +156,122 @@ class PECoreBackend:
     def _cache_key(query: str) -> str:
         return " ".join(str(query or "").strip().split())
 
-    def encode_text(self, query: str) -> np.ndarray:
-        key = self._cache_key(query)
-        cached = self._text_cache.get(key)
-        if cached is not None:
-            self._text_cache.move_to_end(key)
-            return cached.copy()
+    def _encode_texts_unlocked(self, queries: list[str]) -> np.ndarray:
+        """Encode multiple PE text queries in one model call when possible.
 
-        self._ensure_model()
-        assert self.model is not None and self.tokenizer is not None
-        tokens = self.tokenizer([query])
-        if isinstance(tokens, dict):
-            tokens = {k: v.to(self.device) for k, v in tokens.items()}
-        else:
-            tokens = tokens.to(self.device)
-        with torch.inference_mode():
+        Cached vectors are reused exactly as before. Only cache misses are
+        tokenized/inferred together, which is especially useful for TRAKE
+        where each event previously launched an independent PE text pass.
+        """
+        if not queries:
+            dim = int(self.features.shape[1]) if self.features is not None else 0
+            return np.empty((0, dim), dtype=np.float32)
+
+        keys = [self._cache_key(query) for query in queries]
+        results: list[np.ndarray | None] = [None] * len(keys)
+        missing_keys: list[str] = []
+        missing_queries: list[str] = []
+        missing_positions: dict[str, list[int]] = {}
+
+        for pos, (key, query) in enumerate(zip(keys, queries)):
+            cached = self._text_cache.get(key)
+            if cached is not None:
+                self._text_cache.move_to_end(key)
+                results[pos] = cached.copy()
+                continue
+            if key not in missing_positions:
+                missing_keys.append(key)
+                missing_queries.append(query)
+                missing_positions[key] = []
+            missing_positions[key].append(pos)
+
+        if missing_queries:
+            self._ensure_model()
+            assert self.model is not None and self.tokenizer is not None
+            tokens = self.tokenizer(missing_queries)
             if isinstance(tokens, dict):
-                try:
-                    features = self.model.encode_text(**tokens, normalize=True)
-                except TypeError:
-                    features = self.model.encode_text(tokens)
+                tokens = {k: v.to(self.device) for k, v in tokens.items()}
             else:
-                try:
-                    features = self.model.encode_text(tokens, normalize=True)
-                except TypeError:
-                    features = self.model.encode_text(tokens)
-        if isinstance(features, (tuple, list)):
-            features = features[0]
-        features = features.float()
-        features = features / features.norm(dim=-1, keepdim=True).clamp_min(1e-12)
-        vector = features.cpu().numpy().astype(np.float32, copy=False)[0]
-        if self.features is not None and vector.shape[0] != self.features.shape[1]:
-            raise RuntimeError(
-                f"PE query dim {vector.shape[0]} != index dim {self.features.shape[1]}"
-            )
-        self._text_cache[key] = vector.copy()
-        self._text_cache.move_to_end(key)
-        while len(self._text_cache) > self._text_cache_max:
-            self._text_cache.popitem(last=False)
-        return vector
+                tokens = tokens.to(self.device)
+            with torch.inference_mode():
+                if isinstance(tokens, dict):
+                    try:
+                        features = self.model.encode_text(**tokens, normalize=True)
+                    except TypeError:
+                        features = self.model.encode_text(tokens)
+                else:
+                    try:
+                        features = self.model.encode_text(tokens, normalize=True)
+                    except TypeError:
+                        features = self.model.encode_text(tokens)
+            if isinstance(features, (tuple, list)):
+                features = features[0]
+            features = features.float()
+            features = features / features.norm(dim=-1, keepdim=True).clamp_min(1e-12)
+            vectors = features.cpu().numpy().astype(np.float32, copy=False)
+            if vectors.ndim == 1:
+                vectors = vectors.reshape(1, -1)
+            if vectors.shape[0] != len(missing_queries):
+                raise RuntimeError(
+                    f"PE query batch rows {vectors.shape[0]} != {len(missing_queries)}"
+                )
+            if self.features is not None and vectors.shape[1] != self.features.shape[1]:
+                raise RuntimeError(
+                    f"PE query dim {vectors.shape[1]} != index dim {self.features.shape[1]}"
+                )
+
+            for key, vector in zip(missing_keys, vectors):
+                cached_vector = np.asarray(vector, dtype=np.float32).copy()
+                self._text_cache[key] = cached_vector
+                self._text_cache.move_to_end(key)
+                for pos in missing_positions[key]:
+                    results[pos] = cached_vector.copy()
+            while len(self._text_cache) > self._text_cache_max:
+                self._text_cache.popitem(last=False)
+
+        if any(value is None for value in results):
+            raise RuntimeError("PE text batching left an unresolved query vector")
+        return np.stack([np.asarray(value, dtype=np.float32) for value in results], axis=0)
+
+    def encode_texts(self, queries: list[str]) -> np.ndarray:
+        """Thread-safe batched PE text encoding with bounded LRU reuse."""
+        with self._encode_lock:
+            return self._encode_texts_unlocked(queries)
+
+
+    def encode_text(self, query: str) -> np.ndarray:
+        return self.encode_texts([query])[0]
+
+    def search_many(self, queries: list[str], *, top_k: int) -> list[list[dict[str, Any]]]:
+        """Batch exact PE retrieval for several text queries.
+
+        The same prepared exact-search matrix and the same normalized PE
+        vectors are used; only the matrix operation is batched.
+        """
+        if not queries:
+            return []
+        if not self.ready or self.features is None or self.search_matrix is None:
+            return [[] for _ in queries]
+        vectors = self.encode_texts(queries)
+        indices, values = self.search_matrix.topk(vectors, top_k)
+        all_rows: list[list[dict[str, Any]]] = []
+        for row_indices, row_values in zip(indices, values):
+            output: list[dict[str, Any]] = []
+            for idx_value, score_value in zip(row_indices, row_values):
+                idx = int(idx_value)
+                row = dict(self.metadata[idx])
+                row.update(
+                    index=idx,
+                    cosine_score=float(score_value),
+                    pe_score=float(score_value),
+                )
+                output.append(row)
+            all_rows.append(output)
+        return all_rows
 
     def search(self, query: str, *, top_k: int) -> list[dict[str, Any]]:
-        if not self.ready or self.features is None or self.search_matrix is None:
-            return []
-        vector = self.encode_text(query)
-        indices, values = self.search_matrix.topk(vector, top_k)
-        output: list[dict[str, Any]] = []
-        for idx_value, score_value in zip(indices[0], values[0]):
-            idx = int(idx_value)
-            row = dict(self.metadata[idx])
-            row.update(
-                index=idx,
-                cosine_score=float(score_value),
-                pe_score=float(score_value),
-            )
-            output.append(row)
-        return output
+        rows = self.search_many([query], top_k=top_k)
+        return rows[0] if rows else []
 
     def search_by_index(self, row_index: int, *, top_k: int, exclude_self: bool = True) -> list[dict[str, Any]]:
         if not self.ready or self.search_matrix is None:

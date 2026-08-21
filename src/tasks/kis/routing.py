@@ -3,7 +3,7 @@ from __future__ import annotations
 import re
 from dataclasses import asdict, dataclass
 
-from .text_utils import extract_ocr_search_text
+from .text_utils import extract_ocr_search_text, has_literal_text_anchor
 
 
 @dataclass(slots=True)
@@ -54,7 +54,10 @@ def route_query(text: str) -> QueryRoute:
     normalized = " ".join(str(text or "").strip().lower().split())
     tokens = set(re.findall(r"[\wÀ-ỹ]+", normalized, flags=re.UNICODE))
     return QueryRoute(
-        ocr=any(re.search(pattern, normalized, flags=re.IGNORECASE) for pattern in _OCR_PATTERNS),
+        ocr=(
+            any(re.search(pattern, normalized, flags=re.IGNORECASE) for pattern in _OCR_PATTERNS)
+            or has_literal_text_anchor(text)
+        ),
         speech=any(re.search(pattern, normalized, flags=re.IGNORECASE) for pattern in _SPEECH_PATTERNS),
         count=bool(tokens & _NUMBER_WORDS) or bool(re.search(r"\b\d+\b", normalized)),
         color=bool(tokens & _COLOR_WORDS),
@@ -63,4 +66,4 @@ def route_query(text: str) -> QueryRoute:
     )
 
 
-__all__ = ["QueryRoute", "route_query", "extract_ocr_search_text"]
+__all__ = ["QueryRoute", "route_query", "extract_ocr_search_text", "has_literal_text_anchor"]

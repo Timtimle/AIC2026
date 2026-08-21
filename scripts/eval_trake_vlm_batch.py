@@ -28,7 +28,7 @@ Optional:
     name
 
 Override model:
-    python scripts/eval_trake_vlm_batch.py --model gpt-4.1
+    python scripts/eval_trake_vlm_batch.py --model gpt-5.6-sol
 
 Limit rows:
     python scripts/eval_trake_vlm_batch.py --limit 2

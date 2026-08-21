@@ -54,6 +54,8 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--no-text-index", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--pe", action="store_true")
     parser.add_argument("--neighbor", action="store_true")
+    parser.add_argument("--temporal", action="store_true", help="Force-enable Temporal-KIS branch")
+    parser.add_argument("--no-temporal", action="store_true", help="Force-disable Temporal-KIS branch for ablation")
     parser.add_argument("--no-vi-api", action="store_true")
     parser.add_argument("--translation-model")
     parser.add_argument("--fail-fast", action="store_true")
@@ -458,6 +460,10 @@ def main() -> None:
         config_kwargs["use_pe_core"] = True
     if args.neighbor:
         config_kwargs["use_neighbor_refine"] = True
+    if args.temporal:
+        config_kwargs["use_temporal_kis"] = True
+    if args.no_temporal:
+        config_kwargs["use_temporal_kis"] = False
     if args.translation_model:
         config_kwargs["translation_model"] = args.translation_model
 

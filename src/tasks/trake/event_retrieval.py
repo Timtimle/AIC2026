@@ -45,17 +45,40 @@ class EventRetriever:
         self.config = config
         self.multimodal = TrakeMultimodalEvidence(retrieval_engine, config)
         self.last_semantic_scores: np.ndarray | None = None
+        self.last_global_query_scores: np.ndarray | None = None
+        self.last_global_query: str | None = None
 
-    def compute_score_matrix(self, events: list[TrakeEvent]) -> np.ndarray:
+    def compute_score_matrix(
+        self,
+        events: list[TrakeEvent],
+        *,
+        global_query: str | None = None,
+    ) -> np.ndarray:
         if not events:
             raise ValueError("events must not be empty")
 
         texts, plans = _build_text_plan(events)
-        # Batch all unique event rewrites through the persistent SigLIP backend.
-        # The backend prepares the corpus feature bank once; this removes the
-        # previous fp16->fp32 full-corpus cast repeated inside every TRAKE run.
+        global_index: int | None = None
+        normalized_global = " ".join(str(global_query or "").strip().split())
+        if normalized_global:
+            key = normalized_global.casefold()
+            lookup = {text.casefold().strip(): i for i, text in enumerate(texts)}
+            global_index = lookup.get(key)
+            if global_index is None:
+                global_index = len(texts)
+                texts.append(normalized_global)
+
+        # Batch all unique event rewrites *and* the optional full-query rescue
+        # through one persistent SigLIP pass. The full-query row is retained for
+        # global rescue, eliminating a second exhaustive corpus score pass.
         text_scores = self.retrieval.siglip.score_texts(texts)  # (unique_texts, frames)
         semantic_scores = np.empty((len(events), text_scores.shape[1]), dtype=np.float32)
+        self.last_global_query = normalized_global or None
+        self.last_global_query_scores = (
+            np.asarray(text_scores[global_index], dtype=np.float32).copy()
+            if global_index is not None
+            else None
+        )
 
         for event_index, plan in enumerate(plans):
             anchor = text_scores[plan["anchor"]]

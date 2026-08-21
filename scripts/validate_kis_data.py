@@ -151,9 +151,9 @@ def main() -> None:
             f"[OK] Text side-index: records={count}, modalities={mods}, "
             f"schema=v{schema_version}, ocr_records={ocr_count}"
         )
-        if schema_version < 5:
+        if schema_version < 6:
             print(
-                f"[WARN] Text-index schema v{schema_version} is older than v5. Rebuild with "
+                f"[WARN] Text-index schema v{schema_version} is older than v6. Rebuild with "
                 "python scripts\build_kis_text_index.py --auto --replace so ASR start_sec/end_sec "
                 "timestamps map to the nearest canonical keyframe."
             )

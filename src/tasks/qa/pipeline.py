@@ -61,6 +61,16 @@ class QAPipeline:
         self.text_context_segments = max(4, min(16, int(os.getenv("AIC_QA_TEXT_CONTEXT_SEGMENTS", "8"))))
         self.text_context_chars = max(240, min(1200, int(os.getenv("AIC_QA_TEXT_CONTEXT_CHARS", "520"))))
         self.text_anchor_images = max(0, min(6, int(os.getenv("AIC_QA_TEXT_ANCHOR_IMAGES", "3"))))
+        # Research-only evidence-conditioned video reranking.  The event-level
+        # KIS candidate list remains the high-recall gate; when enabled, strong
+        # question-aware evidence *inside those already-retrieved videos* may
+        # reorder near-tied candidates.  It is intentionally off by default
+        # until a larger local dev/holdout benchmark validates the trade-off.
+        self.rerank_candidate_videos = os.getenv("AIC_QA_RERANK_CANDIDATE_VIDEOS", "0").strip().lower() in {
+            "1", "true", "yes", "on"
+        }
+        self.rerank_candidate_alpha = max(0.0, min(0.70, float(os.getenv("AIC_QA_RERANK_ALPHA", "0.40"))))
+        self.rerank_candidate_top_frames = max(1, min(8, int(os.getenv("AIC_QA_RERANK_TOP_FRAMES", "3"))))
         self._client = None
         self._video_indices: dict[str, np.ndarray] | None = None
 
@@ -154,6 +164,84 @@ class QAPipeline:
         for i, rec in enumerate(values, start=1):
             rec["video_rank"] = i
         return values[: self.max_candidate_videos]
+
+    @staticmethod
+    def _rerank_videos_with_local_evidence(
+        candidate_videos: list[dict[str, Any]],
+        *,
+        video_slices: dict[str, tuple[int, int]],
+        local_scores: np.ndarray,
+        alpha: float = 0.40,
+        top_frames: int = 3,
+    ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+        """Blend event-level video evidence with question-local frame evidence.
+
+        This operates only on videos that already passed the event/KIS recall
+        stage.  The secondary signal is the mean of a few strongest *pure local*
+        question scores inside each video (before any candidate-rank prior), so
+        it cannot create a new video candidate and does not form a circular
+        self-reinforcing score.  The method is deliberately bounded and is used
+        only by the opt-in research path until larger dev/holdout evaluation
+        justifies enabling it in competition mode.
+        """
+        if len(candidate_videos) < 2 or not video_slices:
+            return [dict(r) for r in candidate_videos], {"enabled": False, "reason": "insufficient_candidates"}
+
+        a = max(0.0, min(0.70, float(alpha)))
+        top_n = max(1, int(top_frames))
+        if a <= 0.0:
+            return [dict(r) for r in candidate_videos], {"enabled": False, "reason": "alpha_zero"}
+
+        rrf = np.asarray([float(r.get("rrf", 0.0)) for r in candidate_videos], dtype=np.float32)
+        if rrf.size and float(rrf.max() - rrf.min()) > 1e-12:
+            rrf01 = (rrf - float(rrf.min())) / float(rrf.max() - rrf.min())
+        else:
+            rrf01 = np.ones_like(rrf, dtype=np.float32)
+
+        rows: list[dict[str, Any]] = []
+        for i, rec in enumerate(candidate_videos):
+            item = dict(rec)
+            vid = str(item.get("video_id") or "")
+            start, end = video_slices.get(vid, (0, 0))
+            segment = np.asarray(local_scores[start:end], dtype=np.float32) if end > start else np.zeros((0,), dtype=np.float32)
+            if segment.size:
+                n = min(top_n, int(segment.size))
+                if n == int(segment.size):
+                    strongest = segment
+                else:
+                    strongest = np.partition(segment, int(segment.size) - n)[-n:]
+                local_evidence = float(np.mean(strongest))
+            else:
+                local_evidence = 0.0
+            combined = (1.0 - a) * float(rrf01[i]) + a * local_evidence
+            item["qa_original_video_rank"] = int(item.get("video_rank", i + 1))
+            item["qa_event_rrf_normalized"] = float(rrf01[i])
+            item["qa_local_video_evidence"] = local_evidence
+            item["qa_video_rerank_score"] = float(combined)
+            rows.append(item)
+
+        rows.sort(
+            key=lambda r: (
+                float(r.get("qa_video_rerank_score", 0.0)),
+                float(r.get("rrf", 0.0)),
+                -int(r.get("qa_original_video_rank", 10**9)),
+            ),
+            reverse=True,
+        )
+        moved = 0
+        for rank, item in enumerate(rows, start=1):
+            if int(item.get("qa_original_video_rank", rank)) != rank:
+                moved += 1
+            item["video_rank"] = rank
+            item["rank"] = rank
+
+        return rows, {
+            "enabled": True,
+            "alpha": a,
+            "top_frames": top_n,
+            "moved_candidates": moved,
+            "top_video": rows[0].get("video_id") if rows else None,
+        }
 
     def _localize_frames(
         self,
@@ -324,6 +412,16 @@ class QAPipeline:
                 if len(localized) >= max(1, int(top_k)):
                     break
 
+        video_rerank_diag: dict[str, Any] = {"enabled": False}
+        if self.rerank_candidate_videos:
+            candidate_videos, video_rerank_diag = self._rerank_videos_with_local_evidence(
+                candidate_videos,
+                video_slices=video_slices,
+                local_scores=local_score,
+                alpha=self.rerank_candidate_alpha,
+                top_frames=self.rerank_candidate_top_frames,
+            )
+
         mapping = getattr(self.kis, "mapping", None)
         enrich_many = getattr(mapping, "enrich_many", None)
         if callable(enrich_many):
@@ -339,6 +437,7 @@ class QAPipeline:
             "queries": queries,
             "pe_local_used": pe_used,
             "temporal_nms_radius": self.temporal_nms_radius,
+            "candidate_video_rerank": video_rerank_diag,
         }
 
     def _collect_temporal_text_evidence(
@@ -454,6 +553,10 @@ class QAPipeline:
             candidates: list[tuple[int, int, int, dict[str, Any]]] = []
             for idx, distance in center_windows[visual_rank]:
                 for row in rows_by_index.get(idx, []):
+                    source_vid = self._vid(row.get("video_id"))
+                    source_kid = self._plain_text(row.get("keyframe_id"))
+                    if not source_vid or source_vid != vid or not source_kid:
+                        continue
                     modality = self._plain_text(row.get("text_modality")) or "text"
                     # OCR first at the same distance, then deterministic row idx.
                     modality_rank = 0 if modality == "ocr" else 1
@@ -462,20 +565,22 @@ class QAPipeline:
                 continue
             candidates.sort(key=lambda item: (item[0], item[1], item[2]))
 
-            primary_distance, _, _, primary = candidates[0]
+            primary_distance, _, primary_index, primary = candidates[0]
             primary_modality = self._plain_text(primary.get("text_modality")) or "text"
             primary_kid = self._plain_text(primary.get("keyframe_id")) or center_kid
 
             pieces: list[str] = []
             support_ids: list[str] = []
+            source_frames: list[dict[str, Any]] = []
             seen_piece_text: set[str] = set()
             used_chars = 0
-            for distance, _, _, row in candidates:
+            for distance, _, source_index, row in candidates:
                 text = self._plain_text(row.get("text_evidence"))
                 if not text or text.casefold() in seen_piece_text:
                     continue
                 modality = self._plain_text(row.get("text_modality")) or "text"
-                kid = self._plain_text(row.get("keyframe_id")) or center_kid
+                kid = self._plain_text(row.get("keyframe_id"))
+                source_vid = self._vid(row.get("video_id"))
                 label = f"{modality.upper()} KF{kid}"
                 prefix = f"[{label}] "
                 remaining = max_context_chars - used_chars
@@ -485,6 +590,19 @@ class QAPipeline:
                 piece = prefix + clipped
                 pieces.append(piece)
                 support_ids.append(kid)
+                source_frames.append(
+                    {
+                        "index": int(source_index),
+                        "video_id": source_vid,
+                        "keyframe_id": kid,
+                        "modality": modality,
+                        "text_excerpt": clipped[:240],
+                        "timestamp_seconds": row.get("text_timestamp_seconds"),
+                        "start_sec": row.get("text_start_sec"),
+                        "end_sec": row.get("text_end_sec"),
+                        "temporal_distance": int(distance),
+                    }
+                )
                 seen_piece_text.add(text.casefold())
                 used_chars += len(piece) + 3
                 if len(pieces) >= max_context_pieces or used_chars >= max_context_chars:
@@ -505,6 +623,7 @@ class QAPipeline:
                     "query_source": "localized_temporal",
                     "video_id": vid,
                     "keyframe_id": primary_kid,
+                    "index": int(primary_index),
                     "text": bundled_text,
                     "timestamp_seconds": primary.get("text_timestamp_seconds"),
                     "start_sec": primary.get("text_start_sec"),
@@ -514,6 +633,7 @@ class QAPipeline:
                     "qa_candidate_video_rank": int(v_rank),
                     "qa_center_keyframe_id": center_kid,
                     "qa_temporal_support_keyframes": support_ids,
+                    "source_frames": source_frames,
                 }
             )
 
@@ -766,12 +886,12 @@ class QAPipeline:
     ) -> tuple[list[dict[str, Any]], int]:
         """Promote a few text-bearing frames into the Q&A visual set.
 
-        The text context path can discover an answer on a title card/lower-third
-        far from the visual localizer's strongest frame.  Supplying the exact
-        text-bearing frame to the *existing* VLM call lets it verify both the
-        answer and the competition frame without running another retrieval or
-        model.  Original visual leaders are preserved; anchors only replace a
-        few low-ranked tail frames in Q&A.
+        Text may come from a title card/lower-third far from the visual
+        localizer's strongest frame, or from a neighboring frame bundled into
+        temporal context. Supplying the exact source frame to the *existing*
+        VLM call lets it verify both the answer and competition frame without
+        another retrieval or model. Original visual leaders are preserved;
+        anchors only replace a few low-ranked tail frames in Q&A.
         """
         limit = max(1, int(top_k))
         if self.text_anchor_images <= 0 or not localized_rows or not text_evidence:
@@ -781,38 +901,194 @@ class QAPipeline:
         if not isinstance(metadata, list):
             return localized_rows[:limit], 0
 
-        existing: set[tuple[str, str]] = {
+        head_count = min(len(localized_rows), max(3, min(5, limit // 2)))
+        preserved_head: set[tuple[str, str]] = {
             (self._vid(row.get("video_id")), self._plain_text(row.get("keyframe_id")))
-            for row in localized_rows
+            for row in localized_rows[:head_count]
         }
-        anchors: list[dict[str, Any]] = []
-        for evidence in text_evidence:
-            if evidence.get("query_source") != "candidate_video_context":
-                continue
+        localized_by_index: dict[int, dict[str, Any]] = {}
+        for row in localized_rows:
             try:
-                idx = int(evidence.get("index"))
+                localized_by_index[int(row.get("index"))] = row
             except Exception:
                 continue
-            if idx < 0 or idx >= len(metadata):
+        temporal_candidate_keys = set(preserved_head)
+        context_candidate_keys = set(preserved_head)
+        temporal_candidates: list[dict[str, Any]] = []
+        context_candidates: list[dict[str, Any]] = []
+        for evidence in text_evidence:
+            query_source = self._plain_text(evidence.get("query_source"))
+            if query_source == "localized_temporal":
+                candidate_keys = temporal_candidate_keys
+            elif query_source == "candidate_video_context":
+                candidate_keys = context_candidate_keys
+            else:
                 continue
-            item = dict(metadata[idx])
-            vid = self._vid(item.get("video_id") or evidence.get("video_id"))
-            kid = self._plain_text(item.get("keyframe_id") or evidence.get("keyframe_id"))
-            key = (vid, kid)
-            if not vid or not kid or key in existing:
+            sources = evidence.get("source_frames")
+            if not isinstance(sources, list) or not sources:
+                # Backward-compatible fallback for exact context rows created
+                # before structured source provenance was added.
+                sources = [evidence] if evidence.get("query_source") == "candidate_video_context" else []
+            bundle_candidates: list[dict[str, Any]] = []
+            for source in sources:
+                if not isinstance(source, dict):
+                    continue
+                try:
+                    idx = int(source.get("index"))
+                except Exception:
+                    continue
+                if idx < 0 or idx >= len(metadata):
+                    continue
+                metadata_item = dict(metadata[idx])
+                metadata_vid = self._vid(metadata_item.get("video_id"))
+                metadata_kid = self._plain_text(metadata_item.get("keyframe_id"))
+                source_vid = self._vid(source.get("video_id"))
+                source_kid = self._plain_text(source.get("keyframe_id"))
+                if not source_vid or not source_kid or not metadata_vid or not metadata_kid:
+                    continue
+                if source_vid != metadata_vid:
+                    continue
+                if source_kid != metadata_kid:
+                    continue
+                vid = metadata_vid
+                kid = metadata_kid
+                key = (vid, kid)
+                if key in candidate_keys:
+                    continue
+                localized_item = localized_by_index.get(idx)
+                if (
+                    localized_item is not None
+                    and self._vid(localized_item.get("video_id")) == vid
+                    and self._plain_text(localized_item.get("keyframe_id")) == kid
+                ):
+                    item = dict(localized_item)
+                else:
+                    item = metadata_item
+                try:
+                    anchor_score = float(item.get("score", evidence.get("qa_context_score", 0.0)))
+                except Exception:
+                    anchor_score = 0.0
+                source_text = self._plain_text(source.get("text_excerpt") or source.get("text"))
+                source_token_count = min(24, len(self._context_tokens(source_text)))
+                try:
+                    temporal_distance = max(0, int(source.get("temporal_distance", 10_000)))
+                except Exception:
+                    temporal_distance = 10_000
+                item.update(
+                    index=idx,
+                    video_id=vid,
+                    keyframe_id=kid,
+                    score=anchor_score,
+                    qa_text_anchor=True,
+                    qa_text_anchor_source=query_source,
+                    qa_text_anchor_modality=self._plain_text(source.get("modality")) or "text",
+                    qa_text_anchor_evidence_rank=evidence.get("rank"),
+                    qa_text_anchor_source_token_count=source_token_count,
+                    qa_text_anchor_temporal_distance=temporal_distance,
+                )
+                bundle_candidates.append(item)
+
+            if not bundle_candidates:
                 continue
-            existing.add(key)
-            item.update(
-                index=idx,
-                video_id=vid,
-                keyframe_id=kid,
-                score=float(evidence.get("qa_context_score", 0.0)),
-                qa_text_anchor=True,
-                qa_text_anchor_source="candidate_video_context",
+            # One source per temporal bundle preserves center diversity. Prefer
+            # exact OCR, then bounded information density versus distance; this
+            # prevents a localized tail center from hiding a stronger neighbor.
+            bundle_candidates.sort(
+                key=lambda item: (
+                    1 if item.get("qa_text_anchor_modality") == "ocr" else 0,
+                    float(item.get("qa_text_anchor_source_token_count", 0))
+                    / (
+                        1.0
+                        + 0.5 * float(item.get("qa_text_anchor_temporal_distance", 10_000))
+                    ),
+                    -int(item.get("qa_text_anchor_temporal_distance", 10_000)),
+                ),
+                reverse=True,
             )
-            anchors.append(item)
-            if len(anchors) >= self.text_anchor_images:
-                break
+            chosen = bundle_candidates[0]
+            chosen_key = (
+                self._vid(chosen.get("video_id")),
+                self._plain_text(chosen.get("keyframe_id")),
+            )
+            candidate_keys.add(chosen_key)
+            query_source = self._plain_text(chosen.get("qa_text_anchor_source"))
+            if query_source == "localized_temporal":
+                temporal_candidates.append(chosen)
+            elif query_source == "candidate_video_context":
+                context_candidates.append(chosen)
+
+        anchor_limit = self.text_anchor_images
+        anchors: list[dict[str, Any]] = []
+        def select_temporal(slots: int) -> list[dict[str, Any]]:
+            if slots <= 0 or not temporal_candidates:
+                return []
+            chosen = [temporal_candidates[0]]
+            remaining = temporal_candidates[1:]
+            remaining.sort(
+                key=lambda item: (
+                    float(item.get("qa_text_anchor_source_token_count", 0))
+                    / (
+                        1.0
+                        + 0.25
+                        * max(0, int(item.get("qa_text_anchor_temporal_distance", 0) or 0))
+                    )
+                    / math.sqrt(
+                        max(
+                            1,
+                            int(item.get("qa_text_anchor_evidence_rank", 10_000) or 10_000),
+                        )
+                    ),
+                    1 if item.get("qa_text_anchor_modality") == "ocr" else 0,
+                    -int(item.get("qa_text_anchor_evidence_rank", 10_000) or 10_000),
+                ),
+                reverse=True,
+            )
+            chosen.extend(remaining[: max(0, slots - 1)])
+            return chosen
+
+        if temporal_candidates and context_candidates and anchor_limit >= 2:
+            # Keep the existing whole-video rescue alive while adding temporal
+            # provenance. One temporal slot follows localizer order; remaining
+            # temporal capacity favors concise, information-bearing source text
+            # with a bounded penalty for later parent peaks.
+            temporal_slots = anchor_limit - 1
+            anchors.extend(select_temporal(temporal_slots))
+            selected_keys = {
+                (self._vid(row.get("video_id")), self._plain_text(row.get("keyframe_id")))
+                for row in anchors
+            }
+            context_anchor = next(
+                (
+                    row
+                    for row in context_candidates
+                    if (
+                        self._vid(row.get("video_id")),
+                        self._plain_text(row.get("keyframe_id")),
+                    )
+                    not in selected_keys
+                ),
+                None,
+            )
+            if context_anchor is not None:
+                anchors.append(context_anchor)
+        elif temporal_candidates:
+            anchors.extend(select_temporal(anchor_limit))
+        else:
+            anchors.extend(context_candidates[:anchor_limit])
+
+        if len(anchors) < anchor_limit:
+            selected_keys = {
+                (self._vid(row.get("video_id")), self._plain_text(row.get("keyframe_id")))
+                for row in anchors
+            }
+            for item in temporal_candidates + context_candidates:
+                key = (self._vid(item.get("video_id")), self._plain_text(item.get("keyframe_id")))
+                if key in selected_keys:
+                    continue
+                selected_keys.add(key)
+                anchors.append(item)
+                if len(anchors) >= anchor_limit:
+                    break
 
         if not anchors:
             return localized_rows[:limit], 0
@@ -828,7 +1104,6 @@ class QAPipeline:
         # Preserve the strongest visual evidence and insert exact text anchors
         # before the tail.  With the default 20 results / 8 VLM images, the
         # anchors become visible to the verifier without removing the top scene.
-        head_count = min(len(localized_rows), max(3, min(5, limit // 2)))
         combined = list(localized_rows[:head_count]) + anchors + list(localized_rows[head_count:])
         output: list[dict[str, Any]] = []
         seen: set[tuple[str, str]] = set()
@@ -1119,18 +1394,8 @@ class QAPipeline:
             if len(selected) >= self.max_images:
                 break
 
-        speech_lines = []
-        for i, row in enumerate(text_evidence[:24], start=1):
-            text = self._plain_text(row.get("text"))
-            if not text:
-                continue
-            ts = row.get("timestamp_seconds")
-            when = f" t={float(ts):.2f}s" if isinstance(ts, (int, float)) else ""
-            speech_lines.append(
-                f"T{i:02d} [{row.get('modality','text')}] {row.get('video_id')}/{row.get('keyframe_id')}{when}: {text}"
-            )
-
         image_map: dict[str, dict[str, Any]] = {}
+        image_id_by_frame: dict[tuple[str, str], str] = {}
         image_labels = []
         for i, (vid, kid, _, row) in enumerate(selected, start=1):
             image_id = f"I{i:02d}"
@@ -1142,9 +1407,63 @@ class QAPipeline:
                 "frame_id": frame_id,
                 "timestamp_seconds": ts,
             }
+            image_id_by_frame[(vid, kid)] = image_id
             image_labels.append(
                 f"{image_id}={vid}/{kid} frame={frame_id if frame_id is not None else '?'} "
                 f"t={float(ts):.2f}s" if isinstance(ts, (int, float)) else f"{image_id}={vid}/{kid} frame={frame_id if frame_id is not None else '?'}"
+            )
+
+        speech_lines = []
+        source_metadata = getattr(getattr(self.kis, "siglip", None), "metadata", None)
+        for i, row in enumerate(text_evidence[:24], start=1):
+            text = self._plain_text(row.get("text"))
+            if not text:
+                continue
+            ts = row.get("timestamp_seconds")
+            when = f" t={float(ts):.2f}s" if isinstance(ts, (int, float)) else ""
+            raw_sources = row.get("source_frames")
+            structured_sources = isinstance(raw_sources, list) and bool(raw_sources)
+            sources = raw_sources if structured_sources else [row]
+            source_labels: list[str] = []
+            for source in sources:
+                if not isinstance(source, dict):
+                    continue
+                source_vid = self._vid(source.get("video_id"))
+                source_kid = self._plain_text(source.get("keyframe_id"))
+                if not source_vid or not source_kid:
+                    continue
+                if structured_sources:
+                    try:
+                        source_index = int(source.get("index"))
+                    except Exception:
+                        continue
+                    if (
+                        not isinstance(source_metadata, list)
+                        or source_index < 0
+                        or source_index >= len(source_metadata)
+                    ):
+                        continue
+                    canonical = source_metadata[source_index]
+                    if not isinstance(canonical, dict):
+                        continue
+                    if self._vid(canonical.get("video_id")) != source_vid:
+                        continue
+                    if self._plain_text(canonical.get("keyframe_id")) != source_kid:
+                        continue
+                modality = self._plain_text(source.get("modality")) or "text"
+                label = f"{modality.upper()} {source_vid}/{source_kid}"
+                if modality == "asr":
+                    start_sec = source.get("start_sec")
+                    end_sec = source.get("end_sec")
+                    if isinstance(start_sec, (int, float)) and isinstance(end_sec, (int, float)):
+                        label += f" span={float(start_sec):.2f}-{float(end_sec):.2f}s"
+                image_id = image_id_by_frame.get((source_vid, source_kid))
+                if image_id:
+                    label += f"={image_id}"
+                source_labels.append(label)
+            source_note = f" sources=[{'; '.join(source_labels)}]" if source_labels else ""
+            speech_lines.append(
+                f"T{i:02d} [{row.get('modality','text')}] {row.get('video_id')}/{row.get('keyframe_id')}{when}{source_note}: {text}"
             )
 
         prompt = f"""
@@ -1166,15 +1485,19 @@ Competition requirements:
 - The submission needs the correct video, a frame inside the answer moment, and a semantically correct short answer.
 - Use ONLY the supplied visual/OCR/ASR evidence.
 - Select the image that most directly proves the answer, not merely a nearby scene.
+- For bundled text, sources identify the exact OCR keyframe or an ASR segment's mapped keyframe. Select a mapped Ixx only when the image itself supports the answer; otherwise treat ASR start/end times as interval evidence.
 - Do not invent a name, number, object, color, action, or text that is not supported.
 - If evidence is insufficient/conflicting, say "Insufficient evidence." rather than guessing.
 - Evidence IDs may only use supplied Ixx/Txx IDs.
-- Keep the answer short enough for direct competition submission.
+- Answer with the MINIMAL answer span only: the entity/name, number, object, color, action, or short phrase that directly answers the question. Do not restate the question or wrap a short answer in a sentence.
+- Omit filler such as "A/An/The", "It is", or "The answer is" unless it is genuinely part of a proper name/title.
+- When visible OCR gives the answer text, preserve its spelling/diacritics exactly when legible instead of paraphrasing it.
+- Keep the answer short enough for direct competition submission (<=100 characters whenever the supported answer permits).
 - justification is a short visible evidence summary, not hidden reasoning.
 
 Return JSON ONLY:
 {{
-  "answer": "short direct answer",
+  "answer": "minimal answer span",
   "confidence": 0.0,
   "best_image_id": "I01",
   "evidence": ["I01", "T02"],

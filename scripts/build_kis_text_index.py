@@ -297,9 +297,15 @@ def main() -> None:
             "timestamp_seconds REAL, start_sec REAL, end_sec REAL)"
         )
         con.execute("CREATE TABLE metadata (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
-        con.execute("INSERT INTO metadata(key,value) VALUES ('schema_version','5')")
+        con.execute("INSERT INTO metadata(key,value) VALUES ('schema_version','6')")
         con.execute("CREATE INDEX idx_records_row ON records(row_index)")
         con.execute("CREATE INDEX idx_records_modality ON records(modality)")
+        # Q&A repeatedly asks for text constrained by both a localized frame
+        # neighborhood and modality.  The composite keys avoid intersecting two
+        # single-column indexes and also make candidate-video context scans
+        # cheap. They do not change retrieval semantics.
+        con.execute("CREATE INDEX idx_records_row_modality ON records(row_index, modality)")
+        con.execute("CREATE INDEX idx_records_video_modality ON records(video_id, modality)")
         con.execute(
             "CREATE VIRTUAL TABLE records_fts USING fts5("
             "text_norm, modality UNINDEXED, content='records', content_rowid='id', "
@@ -367,10 +373,10 @@ def main() -> None:
         con.commit()
 
         meta = {
-            "version": 5,
-            "normalization": "NFKD + strip accents + đ->d + lowercase + split alpha/digit boundaries + alnum",
+            "version": 6,
+            "normalization": "unicode-aware accent-insensitive Latin folding; preserves non-Latin scripts; split letter/digit boundaries",
             "compact_index": "space-free normalized text with FTS5 trigram tokenizer",
-            "timestamp_provenance": "schema v5 stores timestamp_seconds/start_sec/end_sec; ASR start_sec+end_sec maps by midpoint",
+            "timestamp_provenance": "schema v6 stores timestamp_seconds/start_sec/end_sec; ASR start_sec+end_sec maps by midpoint",
             "records": inserted,
             "skipped_unmapped": skipped_unmapped,
             "modalities": per_modality,

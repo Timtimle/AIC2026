@@ -16,13 +16,14 @@ from src.retrieval.query import QueryProcessor
 from src.retrieval.siglip import SigLIPBackend
 
 from .config import KISConfig
-from .fusion import multimodal_rrf
+from .fusion import multimodal_rrf, query_adaptive_auxiliary_weights
 from .metadata import FrameMappingResolver
 from .object_branch import ObjectRetrievalBranch
 from .pe_backend import PECoreBackend
 from .refine import NeighborRefiner
 from .routing import extract_ocr_search_text, route_query
 from .text_index import AuxiliaryTextIndex
+from .temporal import TemporalKISRetriever, choose_scoring_plan
 
 
 _VIETNAMESE_CHARS = set(
@@ -192,6 +193,14 @@ class KISPipeline:
         self.neighbor_refiner = (
             NeighborRefiner(self.siglip, self.mapping)
             if self.config.use_neighbor_refine
+            else None
+        )
+        self.temporal_kis = (
+            shared_optional(
+                "_aic_temporal_kis",
+                lambda: TemporalKISRetriever(self.siglip, self.siglip.metadata),
+            )
+            if self.config.use_temporal_kis
             else None
         )
 
@@ -550,6 +559,39 @@ Vietnamese query:
         run_pe = mode in {"auto", "dual"}
         diagnostics["search_mode"] = mode
 
+        # Temporal KIS -------------------------------------------------
+        # Only high-confidence multi-stage descriptions reach this branch.
+        # It reuses exact SigLIP scores and local DANTE verification; no new
+        # model/index or remote call is introduced.
+        started = time.perf_counter()
+        temporal_status: dict[str, Any] = {"enabled": bool(self.temporal_kis is not None), "routed": False}
+        if run_sparse and self.temporal_kis is not None:
+            try:
+                plan = choose_scoring_plan(
+                    query_original,
+                    anchor_query,
+                    max_stages=self.config.temporal_kis_max_stages,
+                )
+                temporal_status["plan"] = plan.to_dict()
+                if plan.is_temporal and plan.confidence >= float(self.config.temporal_kis_min_confidence):
+                    rows, temporal_diag = self.temporal_kis.search(
+                        plan,
+                        base_results,
+                        stage_top_k=self.config.temporal_kis_stage_top_k,
+                        candidate_video_k=self.config.temporal_kis_candidate_video_k,
+                        global_rescue_videos=self.config.temporal_kis_global_rescue_videos,
+                        frames_per_video=self.config.temporal_kis_frames_per_video,
+                        dante_candidate_top_k=self.config.temporal_kis_dante_candidate_top_k,
+                        dante_nms_radius=self.config.temporal_kis_dante_nms_radius,
+                    )
+                    temporal_status.update(temporal_diag)
+                    if rows:
+                        auxiliary.append(("temporal_kis", rows, self.config.temporal_kis_branch_weight))
+            except Exception as exc:
+                temporal_status["error"] = str(exc)
+        diagnostics["temporal_kis"] = temporal_status
+        timings["temporal_kis"] = time.perf_counter() - started
+
         # Object branch -------------------------------------------------
         started = time.perf_counter()
         constraints = []
@@ -820,9 +862,19 @@ Vietnamese query:
 
         multi_start = time.perf_counter()
         if aux_branches:
+            effective_aux = aux_branches
+            if self.config.use_adaptive_fusion:
+                effective_aux, adaptive_diag = query_adaptive_auxiliary_weights(
+                    semantic_fusion_ranked,
+                    aux_branches,
+                    query_route=diagnostics.get("query_route") or {},
+                    agreement_top_k=self.config.adaptive_fusion_agreement_top_k,
+                    max_multiplier=self.config.adaptive_fusion_max_multiplier,
+                )
+                diagnostics["adaptive_fusion"] = adaptive_diag
             multimodal_ranked = multimodal_rrf(
                 semantic_fusion_ranked,
-                aux_branches,
+                effective_aux,
                 rrf_k=self.config.multimodal_rrf_k,
                 agreement_bonus=self.config.multimodal_agreement_bonus,
             )[:candidate_pool]
@@ -993,6 +1045,11 @@ Vietnamese query:
                 "modalities": sorted(self.text_index.modalities) if self.text_index else [],
             },
             "pe_core": None if self.pe is None else self.pe.status(),
+            "temporal_kis": {
+                "enabled": bool(self.temporal_kis is not None),
+                "min_confidence": float(self.config.temporal_kis_min_confidence),
+                "stage_top_k": int(self.config.temporal_kis_stage_top_k),
+            },
             "object": {
                 "ready": bool(self.objects is not None and self.objects.ready),
                 "postings_ready": bool(getattr(self.objects, "postings_ready", False)) if self.objects else False,

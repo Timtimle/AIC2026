@@ -31,28 +31,56 @@ _OCR_BOILERPLATE = {
 
 
 def normalize_search_text(value: str) -> str:
-    """Aggressive search normalization for OCR text.
+    """Unicode-aware, accent-insensitive normalization for OCR/ASR search.
+
+    The v5 normalizer intentionally folded Vietnamese accents but then kept
+    only ``[a-z0-9]``.  That silently erased otherwise valid CJK/Cyrillic/
+    Greek OCR rows.  This version keeps *all* Unicode letters and digits while
+    preserving the exact legacy output for ordinary Latin/Vietnamese text.
 
     - Unicode NFKD
     - strip combining accents
     - map Vietnamese đ/Đ -> d
     - casefold
+    - keep Unicode alphanumeric code points
+    - split letter<->digit boundaries (HTV9 -> HTV 9)
     - collapse punctuation/whitespace
 
     The original OCR string is still stored for display; this normalized form
-    is only for matching. It intentionally makes Vietnamese accent-insensitive.
+    is only for matching.
     """
     text = str(value or "").replace("Đ", "D").replace("đ", "d")
     text = unicodedata.normalize("NFKD", text)
-    text = "".join(ch for ch in text if not unicodedata.combining(ch))
-    text = text.casefold()
-    # OCR engines frequently alternate between compact and spaced channel /
-    # product identifiers (HTV9 vs HTV 9, VTV7HD vs VTV 7 HD). Splitting
-    # letter<->digit boundaries makes both forms searchable without any
-    # channel-specific rules.
-    text = re.sub(r"(?<=[a-z])(?=\d)|(?<=\d)(?=[a-z])", " ", text)
-    text = re.sub(r"[^a-z0-9]+", " ", text)
-    return " ".join(text.split())
+    filtered: list[str] = []
+    latin_base = False
+    for ch in text:
+        if unicodedata.combining(ch):
+            # Accent folding is desirable for Vietnamese/Latin queries, but
+            # blindly deleting combining marks corrupts scripts where the mark
+            # is lexical (e.g. Japanese dakuten). Preserve those marks.
+            if latin_base:
+                continue
+            filtered.append(ch)
+            continue
+        filtered.append(ch)
+        latin_base = "LATIN" in unicodedata.name(ch, "")
+    text = unicodedata.normalize("NFC", "".join(filtered)).casefold()
+
+    out: list[str] = []
+    previous_kind: str | None = None
+    for ch in text:
+        if ch.isalnum():
+            kind = "digit" if ch.isdigit() else "letter"
+            if previous_kind is not None and kind != previous_kind:
+                # Preserve the legacy identifier behavior for every script, not
+                # only ASCII. Repeated spaces are collapsed below.
+                out.append(" ")
+            out.append(ch)
+            previous_kind = kind
+        else:
+            out.append(" ")
+            previous_kind = None
+    return " ".join("".join(out).split())
 
 
 def extract_quoted_phrases(value: str) -> list[str]:
@@ -134,6 +162,23 @@ def _literal_like_text(source: str) -> str:
             normalized.append(token)
     return " ".join(normalized) if (len(normalized) >= 2 or has_strong_single) else ""
 
+
+
+def has_literal_text_anchor(value: str) -> bool:
+    """Return True when query orthography itself suggests literal OCR text.
+
+    This is intentionally language/content agnostic: quoted phrases, strong
+    identifiers/acronyms, or multi-token Proper-Name-like runs are enough.  It
+    does *not* special-case roles, people, brands, videos, or benchmark terms.
+    The signal lets AUTO mode consider OCR for queries such as a person's name
+    even when the user did not explicitly say "text on screen".
+    """
+    source = str(value or "").strip()
+    if not source:
+        return False
+    if extract_quoted_phrases(source):
+        return True
+    return bool(_literal_like_text(source))
 
 def extract_ocr_search_text(query_original: str, query_anchor: str | None = None) -> str:
     """Build a general OCR lookup query without per-case semantic rules.

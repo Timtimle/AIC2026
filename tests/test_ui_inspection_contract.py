@@ -96,7 +96,7 @@ def test_trake_semantic_peak_single_click_updates_current_frame_and_submission_w
     assert "syncAlternativeDom" in js
     assert "state.selectedFrames[`${item.video_id}:${eventId}`]=cur" in js
     assert "img.src=cur.image_url||img.src" in js
-    assert "el.value=cur.frame_id ?? cur.keyframe_id ?? ''" in js
+    assert "el.value=cur.frame_id ?? ''" in js
     assert "code.textContent=submissionCode(item)" in js
     assert "syncDom:true" in js
 
@@ -112,7 +112,14 @@ def test_trake_semantic_peak_doubleclick_builds_viewer_from_exact_alternative() 
 def test_trake_ui_assets_are_cache_busted_and_build_is_visible() -> None:
     js = (ROOT / "ui" / "app.js").read_text(encoding="utf-8")
     html = (ROOT / "ui" / "index.html").read_text(encoding="utf-8")
-    assert "trake-ui-v5.1-2026-08-18" in js
-    assert "app.js?v=trake-ui-v5.1-20260818" in html
-    assert "styles.css?v=trake-ui-v5.1-20260818" in html
+    assert "aic2026-gpt56-explicit-events-v10-20260820" in js
+    assert "app.js?v=aic2026-gpt56-explicit-events-v10-20260820" in html
+    assert "styles.css?v=aic2026-gpt56-explicit-events-v10-20260820" in html
 
+
+
+def test_trake_submission_never_falls_back_to_keyframe_id() -> None:
+    js = (ROOT / "ui" / "app.js").read_text(encoding="utf-8")
+    assert "INVALID: missing original frame_id mapping" in js
+    assert ".frame_id || f.keyframe_id" not in js
+    assert "value=\"${esc(cur.frame_id??'')}\"" in js

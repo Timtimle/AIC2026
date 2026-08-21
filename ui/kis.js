@@ -3,6 +3,9 @@
   const query = $('kis-query');
   const searchBtn = $('kis-search');
   const clearBtn = $('kis-clear');
+  let exportTop100Btn = $('kis-export-top100');
+  let exportStateEl = $('kis-export-state');
+  const KIS_EXPORT_BUILD = 'official-submission-v8-20260820';
   const limit = $('kis-limit');
   const modeEl = $('kis-mode');
   const resultsEl = $('kis-results');
@@ -54,7 +57,30 @@
   const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const fmt = (v, n=3) => Number.isFinite(Number(v)) ? Number(v).toFixed(n) : '—';
   const resultKey = (r) => `${r.video_id}::${r.keyframe_id}`;
-  const isTyping = () => ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName || '');
+  const isTyping = () => ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName || '') || Boolean(document.activeElement?.isContentEditable);
+
+  function ensureExportControl() {
+    if (exportTop100Btn) return exportTop100Btn;
+    const host = document.querySelector('.kis-top-actions') || document.querySelector('.kis-control-row');
+    if (!host) return null;
+    const btn = document.createElement('button');
+    btn.id = 'kis-export-top100';
+    btn.type = 'button';
+    btn.className = 'kis-export-topbar';
+    btn.title = 'Fresh ranked Top 100 → answer/KIS_*.csv (Alt+E)';
+    btn.innerHTML = 'Export Top 100 <kbd>Alt+E</kbd>';
+    const qaLink = host.querySelector('a[href="/qa"]');
+    host.insertBefore(btn, qaLink || null);
+    exportTop100Btn = btn;
+    if (!exportStateEl) {
+      exportStateEl = document.createElement('span');
+      exportStateEl.id = 'kis-export-state';
+      exportStateEl.className = 'kis-export-state';
+      exportStateEl.setAttribute('aria-live', 'polite');
+      btn.insertAdjacentElement('afterend', exportStateEl);
+    }
+    return btn;
+  }
 
   function toast(message, kind='ok') {
     toastEl.textContent = message;
@@ -72,6 +98,9 @@
       const state = h.demo ? 'demo' : h.kis_loading ? 'loading' : h.kis_loaded ? 'warm' : 'cold';
       engineEl.querySelector('span:last-child').textContent = `KIS ${h.kis_profile || ''} · ${state}`;
       if (h.kis_error) engineEl.title = h.kis_error;
+      if (h.kis_export_build && h.kis_export_build !== KIS_EXPORT_BUILD) {
+        engineEl.title = `UI/backend build mismatch: ${KIS_EXPORT_BUILD} vs ${h.kis_export_build}`;
+      }
     } catch (_) {
       engineEl.querySelector('.dot').className = 'dot bad';
       engineEl.querySelector('span:last-child').textContent = 'backend offline';
@@ -82,6 +111,8 @@
     loadingEl.classList.toggle('hidden', !value);
     loadingStageEl.textContent = text;
     searchBtn.disabled = value;
+    const exportBtn = ensureExportControl();
+    if (exportBtn) exportBtn.disabled = value;
   }
 
   function queryKind(text) {
@@ -636,6 +667,7 @@
             applyPayloadMeta(data, q);
             renderModalityFilters(); render(); renderDetail();
             resultsEl.scrollTop = 0;
+            query.blur();
           }
           renderTabs(); health();
           return;
@@ -656,6 +688,40 @@
     }
   }
 
+  let exportInFlight = false;
+
+  async function exportTop100() {
+    const q = query.value.trim();
+    if (!q) return toast('Nhập query trước khi export', 'bad');
+    const btn = ensureExportControl();
+    if (!btn) return toast('Không tìm thấy vị trí đặt nút Export', 'bad');
+    if (exportInFlight) return;
+    exportInFlight = true;
+    btn.disabled = true;
+    btn.textContent = 'Exporting…';
+    if (exportStateEl) exportStateEl.textContent = 'running Top 100…';
+    try {
+      const res = await fetch('/api/kis/export-top100', {
+        method: 'POST', headers: {'Content-Type':'application/json'},
+        body: JSON.stringify({query:q, mode:modeEl.value})
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.detail || JSON.stringify(data) || `HTTP ${res.status}`);
+      const where = data.relative_path || data.filename || 'answer/';
+      toast(`Saved ${data.count} answers → ${where}`);
+      statusEl.textContent = `exported ${data.count} · ${where}`;
+      if (exportStateEl) { exportStateEl.textContent = `${data.count} → ${where}`; exportStateEl.title = data.path || where; }
+    } catch (e) {
+      toast(`Export failed: ${e.message || e}`, 'bad');
+      statusEl.textContent = `EXPORT ERROR: ${e.message || e}`;
+      if (exportStateEl) { exportStateEl.textContent = 'EXPORT ERROR'; exportStateEl.title = String(e.message || e); }
+    } finally {
+      exportInFlight = false;
+      btn.disabled = false;
+      btn.innerHTML = 'Export Top 100 <kbd>Alt+E</kbd>';
+    }
+  }
+
   function navigate(delta) {
     const rows = filteredResults();
     if (!rows.length) return;
@@ -668,7 +734,8 @@
 
   function setDensity(next) {
     density = Math.max(3, Math.min(9, next));
-    $('kis-density-label').textContent = `${density} cols`;
+    document.documentElement.dataset.kisExportBuild = KIS_EXPORT_BUILD;
+  $('kis-density-label').textContent = `${density} cols`;
     render();
   }
 
@@ -697,6 +764,8 @@
   uniqueVideoEl.onchange = render;
   mappedOnlyEl.onchange = render;
   searchBtn.onclick = doSearch;
+  exportTop100Btn = ensureExportControl();
+  if (exportTop100Btn) exportTop100Btn.onclick = exportTop100;
   clearBtn.onclick = () => { query.value=''; updateQueryKind(); query.focus(); };
   query.addEventListener('input', updateQueryKind);
   query.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); doSearch(); } });
@@ -742,6 +811,7 @@
 
   document.addEventListener('keydown', (e) => {
     if (e.ctrlKey && e.key.toLowerCase() === 'l') { e.preventDefault(); newSession(); return; }
+    if (e.altKey && e.key.toLowerCase() === 'e') { e.preventDefault(); exportTop100(); return; }
     if (e.key === '?' && !isTyping()) { helpModal.classList.remove('hidden'); return; }
     if (e.key === 'Escape') {
       if (!imageModal.classList.contains('hidden')) return closeImageViewer();
@@ -764,6 +834,7 @@
     if (e.key === 'j' || e.key === 'J' || e.key === 'ArrowDown' || e.key === 'ArrowRight') { e.preventDefault(); navigate(1); return; }
     if (e.key === 'k' || e.key === 'K' || e.key === 'ArrowUp' || e.key === 'ArrowLeft') { e.preventDefault(); navigate(-1); return; }
     if (e.key === 'c' || e.key === 'C') { copyResult(selected); return; }
+    if (e.key === 'e' || e.key === 'E') { e.preventDefault(); exportTop100(); return; }
     if (e.key === 'p' || e.key === 'P') { togglePin(selected); return; }
     if (e.key === 'v' || e.key === 'V') { playVideo(selected); return; }
     if (e.key === 's' || e.key === 'S') { searchSimilar(selected); return; }
@@ -772,6 +843,7 @@
     if (e.key === ']') { setDensity(density+1); return; }
   });
 
+  document.documentElement.dataset.kisExportBuild = KIS_EXPORT_BUILD;
   $('kis-density-label').textContent = `${density} cols`;
   renderShortlist();
   newSession(false);

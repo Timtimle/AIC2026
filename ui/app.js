@@ -1,5 +1,5 @@
 (() => {
-  const UI_BUILD = 'trake-ui-v5.1-2026-08-18';
+  const UI_BUILD = 'aic2026-gpt56-explicit-events-v10-20260820';
   const state = {
     query: '',
     include: '',
@@ -58,7 +58,16 @@
   }
   function submissionCode(item) {
     if (!item) return '';
-    const frames = item.sequence.map(f => frameState(item.video_id, f.event_id, f).frame_id || f.keyframe_id);
+    const frames = item.sequence.map(f => {
+      const current = frameState(item.video_id, f.event_id, f);
+      const value = current.frame_id;
+      return value == null || String(value).trim() === '' ? null : String(value).trim();
+    });
+    // Official TRAKE submissions require ORIGINAL frame_id values. A keyframe
+    // ordinal is a different identifier and must never be silently submitted
+    // as a fallback. Surface the mapping problem instead of emitting a wrong
+    // answer that merely looks syntactically valid.
+    if (frames.some(value => value == null)) return 'INVALID: missing original frame_id mapping';
     return [item.video_id, ...frames].join(', ');
   }
 
@@ -195,7 +204,7 @@
       if(el.dataset.eventMeta===String(eventId)) el.textContent=`KF ${cur.keyframe_id ?? '-'} · score ${fmt(cur.semantic_score,3)}`;
     });
     document.querySelectorAll('[data-frame-input]').forEach(el=>{
-      if(el.dataset.frameInput===String(eventId)) el.value=cur.frame_id ?? cur.keyframe_id ?? '';
+      if(el.dataset.frameInput===String(eventId)) el.value=cur.frame_id ?? '';
     });
     document.querySelectorAll('[data-alt-event]').forEach(el=>{
       if(el.dataset.altEvent!==String(eventId)) return;
@@ -246,12 +255,53 @@
   function queueCurrent() {
     const item=selected(); if(!item) return;
     const code=submissionCode(item);
+    if(!code || code.startsWith('INVALID:')) return;
     if(state.queue.some(x=>x.code===code)) return;
-    state.queue.push({code,video_id:item.video_id}); render();
+    state.queue.push({code,video_id:item.video_id,row:structuredSubmission(item)}); render();
   }
   function removeQueue(i){state.queue.splice(i,1);render();}
   async function copyText(text){try{await navigator.clipboard.writeText(text);}catch{const ta=document.createElement('textarea');ta.value=text;document.body.appendChild(ta);ta.select();document.execCommand('copy');ta.remove();}}
   function copyQueue(){copyText(state.queue.map(x=>x.code).join('\n'));}
+  function structuredSubmission(item=selected()){
+    if(!item)return null;
+    const frameIds=item.sequence.map(f=>{const cur=frameState(item.video_id,f.event_id,f);const v=cur.frame_id;return v==null||String(v).trim()===''?null:Number(v);});
+    if(frameIds.some(v=>!Number.isInteger(v)||v<0))return null;
+    return {video_id:item.video_id,frame_ids:frameIds};
+  }
+  function exactExportSnapshot(){
+    const items=currentResults();
+    const visible_rows=[];
+    const invalid=[];
+    items.forEach((item,index)=>{
+      const row=structuredSubmission(item);
+      if(row) visible_rows.push(row);
+      else invalid.push({rank:index+1,video_id:item.video_id});
+    });
+    return {
+      job_id: state.jobId,
+      query: state.query,
+      mode: state.mode,
+      visible_rows,
+      visible_video_ids: items.map(x=>x.video_id),
+      invalid,
+    };
+  }
+  window.__AIC_TRAKE_EXPORT_SNAPSHOT__=exactExportSnapshot;
+  async function exportAnswers(){
+    if(window.__AIC_TASK_EXPORT_LIVE__?.exportNow){
+      return window.__AIC_TASK_EXPORT_LIVE__.exportNow();
+    }
+    let rows=state.queue.map(x=>x.row).filter(Boolean);
+    if(!rows.length){const row=structuredSubmission();if(row)rows=[row];}
+    if(!rows.length){alert('Queue or select a TRAKE answer with valid original frame_id values first.');return;}
+    const btn=document.getElementById('exportAnswerBtn');if(btn){btn.disabled=true;btn.textContent='Exporting…';}
+    try{
+      const saved=localStorage.getItem('aic2026.query_id')||''; const rawId=window.prompt('Query ID (examples: p1-18 or 18)',saved); if(rawId===null)return; let queryId=String(rawId).trim().replace(/^query-/i,'').replace(/-trake(?:\.csv|\.txt)?$/i,''); const qm=queryId.match(/(?:^|[-_])(\d+)$/); const queryNo=qm?Number(qm[1]):NaN; if(!qm||!Number.isInteger(queryNo)||queryNo<1||queryNo>9999||!/^[A-Za-z0-9][A-Za-z0-9_-]{0,62}$/.test(queryId))throw new Error('Invalid query ID'); localStorage.setItem('aic2026.query_id',queryId);
+      const data=await api('/api/submission/export',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({task:'trake',rows,query_no:queryNo,query_id:queryId})});
+      state.exportStatus=`Exported ${data.count} → ${data.relative_path}`;
+    }catch(e){state.exportStatus=`Export failed: ${e.message||e}`;}
+    finally{render();}
+  }
 
   function renderEvents() {
     const events=state.result?.events||[];
@@ -280,7 +330,7 @@
         const active=String(cur.keyframe_id||f.keyframe_id)===String(alt.keyframe_id);
         return `<button type="button" class="trake-alt ${active?'active':''}" data-semantic-peak="1" data-alt-event="${esc(f.event_id)}" data-alt-kf="${esc(alt.keyframe_id)}" data-alt-index="${ai}" aria-pressed="${active?'true':'false'}" title="Single-click: select this exact semantic keyframe · Double-click: open this exact image"><img loading="lazy" draggable="false" src="${esc(alt.image_url)}" alt="${esc(f.event_id)} semantic peak KF ${esc(alt.keyframe_id)}" onerror="this.style.opacity='.15'"/><span>${ai===0?'DANTE':'ALT'} · KF ${esc(alt.keyframe_id)}</span><b class="trake-alt-status" data-alt-status>${active?'✓ SELECTED':''}</b></button>`;
       }).join('');
-      return `<div class="event-row"><div class="event-thumb"><img src="${esc(cur.image_url||f.image_url)}" data-open-inspect="${esc(f.event_id)}" title="Double-click for full image" onerror="this.style.opacity='.15'"/><span class="frame-label">${esc(f.event_id)}</span></div><div class="event-info"><div class="event-title">${esc(f.event_id)} <span data-event-meta="${esc(f.event_id)}">KF ${esc(cur.keyframe_id||f.keyframe_id)} · score ${fmt(cur.semantic_score??f.semantic_score,3)}</span></div><div class="frame-input-row"><button class="icon-btn" data-step="-1" data-event="${esc(f.event_id)}">‹</button><input value="${esc(cur.frame_id||cur.keyframe_id)}" data-frame-input="${esc(f.event_id)}" title="Submission frame_id"/><button class="icon-btn" data-step="1" data-event="${esc(f.event_id)}">›</button></div>${alternatives?`<div class="trake-alt-label">semantic peaks · SINGLE CLICK = SELECT · DOUBLE CLICK = OPEN</div><div class="trake-alt-selection" data-selected-peak-for="${esc(f.event_id)}">Selected KF ${esc(cur.keyframe_id||f.keyframe_id)}${(cur.frame_id??f.frame_id)!=null?` · submit frame ${esc(cur.frame_id??f.frame_id)}`:''}</div><div class="trake-alt-strip">${alternatives}</div>`:''}</div></div>`;
+      return `<div class="event-row"><div class="event-thumb"><img src="${esc(cur.image_url||f.image_url)}" data-open-inspect="${esc(f.event_id)}" title="Double-click for full image" onerror="this.style.opacity='.15'"/><span class="frame-label">${esc(f.event_id)}</span></div><div class="event-info"><div class="event-title">${esc(f.event_id)} <span data-event-meta="${esc(f.event_id)}">KF ${esc(cur.keyframe_id||f.keyframe_id)} · score ${fmt(cur.semantic_score??f.semantic_score,3)}</span></div><div class="frame-input-row"><button class="icon-btn" data-step="-1" data-event="${esc(f.event_id)}">‹</button><input value="${esc(cur.frame_id??'')}" data-frame-input="${esc(f.event_id)}" title="Submission frame_id"/><button class="icon-btn" data-step="1" data-event="${esc(f.event_id)}">›</button></div>${alternatives?`<div class="trake-alt-label">semantic peaks · SINGLE CLICK = SELECT · DOUBLE CLICK = OPEN</div><div class="trake-alt-selection" data-selected-peak-for="${esc(f.event_id)}">Selected KF ${esc(cur.keyframe_id||f.keyframe_id)}${(cur.frame_id??f.frame_id)!=null?` · submit frame ${esc(cur.frame_id??f.frame_id)}`:''}</div><div class="trake-alt-strip">${alternatives}</div>`:''}</div></div>`;
     }).join('');
     const reason=item.vlm_reason?`<div class="vlm-note"><b>VLM:</b> ${esc(item.vlm_reason)}</div>`:'';
     const timing=Object.entries(state.result?.timing_seconds||{}).filter(([k])=>['core_total','vlm_rerank','total_end_to_end','decomposition'].includes(k)).map(([k,v])=>`<span class="metric">${esc(k)} ${fmt(v,1)}s</span>`).join('');
@@ -290,7 +340,8 @@
   }
 
   function queueHtml() {
-    return `<div class="queue"><div class="queue-head">Selected answers <span class="count" style="margin-left:6px">${state.queue.length}</span><span class="panel-spacer"></span><button class="btn secondary small" id="copyQueue" ${state.queue.length?'':'disabled'}>Copy all</button></div><div class="queue-items">${state.queue.length?state.queue.map((x,i)=>`<div class="queue-item"><span class="queue-index">${i+1}</span><span class="queue-code" title="${esc(x.code)}">${esc(x.code)}</span><button class="icon-btn" data-remove-queue="${i}">×</button></div>`).join(''):'<div class="empty" style="padding:18px">Queue Top-k submissions here.</div>'}</div></div>`;
+    const exportReady=state.queue.length || structuredSubmission();
+    return `<div class="queue"><div class="queue-head">Selected answers <span class="count" style="margin-left:6px">${state.queue.length}</span><span class="panel-spacer"></span><button class="btn teal small" id="exportAnswerBtn" ${exportReady?'':'disabled'}>Export answers <kbd>Alt+E</kbd></button><button class="btn secondary small" id="copyQueue" ${state.queue.length?'':'disabled'}>Copy all</button></div>${state.exportStatus?`<div class="submission-export-status">${esc(state.exportStatus)}</div>`:''}<div class="queue-items">${state.queue.length?state.queue.map((x,i)=>`<div class="queue-item"><span class="queue-index">${i+1}</span><span class="queue-code" title="${esc(x.code)}">${esc(x.code)}</span><button class="icon-btn" data-remove-queue="${i}">×</button></div>`).join(''):'<div class="empty" style="padding:18px">Queue Top-k submissions here.</div>'}</div></div>`;
   }
 
   function historyHtml(){return `<aside class="history-drawer ${state.historyOpen?'open':''}"><div class="drawer-head">Search history<span class="panel-spacer"></span><button class="icon-btn" id="closeHistory">×</button></div><div class="history-list">${state.history.length?state.history.map((h,i)=>`<div class="history-row" data-history="${i}">${esc(h.query)}<time>${new Date(h.at).toLocaleString()} · top ${esc(h.top)}</time></div>`).join(''):'<div class="empty">No searches yet.</div>'}</div></aside>`}
@@ -366,6 +417,7 @@
     document.getElementById('copyAnswer')?.addEventListener('click',()=>copyText(submissionCode(selected())));
     document.getElementById('queueAnswer')?.addEventListener('click',queueCurrent);
     document.getElementById('copyQueue')?.addEventListener('click',copyQueue);
+    document.getElementById('exportAnswerBtn')?.addEventListener('click',exportAnswers);
     document.querySelectorAll('[data-view]').forEach(el=>el.addEventListener('click',()=>setView(el.dataset.view)));
     document.querySelectorAll('[data-select]').forEach(el=>el.addEventListener('click',e=>{if(e.target.closest('button'))return;selectIndex(Number(el.dataset.select));}));
     document.querySelectorAll('[data-inspect]').forEach(el=>el.addEventListener('click',()=>selectIndex(Number(el.dataset.inspect))));
@@ -409,6 +461,7 @@
   }
 
   document.addEventListener('keydown',e=>{
+    if(e.altKey && e.key.toLowerCase()==='e'){e.preventDefault();exportAnswers();return;}
     if(state.viewer){
       if(e.key==='Escape'){e.preventDefault();closeViewer();return;}
       if(e.key==='ArrowLeft'){e.preventDefault();stepViewer(-1);return;}

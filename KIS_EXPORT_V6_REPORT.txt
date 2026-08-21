@@ -1,0 +1,44 @@
+AIC2026 KIS Export Top 100 — v6 LIVE-ROOT FIX
+
+ROOT CAUSE FOUND
+The uploaded current source already contained the Export Top 100 HTML button,
+JavaScript handler and backend endpoint. Therefore repeatedly editing the UI
+was not the real problem.
+
+The failure mode was reproduced during validation: an older AIC2026 server
+process can remain bound to the UI port, so the browser keeps receiving the
+older /kis HTML and kis.js even while the files in the newly patched checkout
+are correct.
+
+V6 FIX
+- scripts/run_ui.py now prints the exact project root/UI directory/build.
+- On Windows, if port 8000 is already owned by a server positively identified
+  as AIC2026, run_ui.py replaces that stale AIC listener before starting.
+- It never kills a listener that cannot be positively identified as AIC2026.
+- The FastAPI health endpoint now reports process_id, project_root and UI paths.
+- Added scripts/verify_live_kis_export.py to compare LIVE port 8000 against
+  the current checkout.
+- /kis remains no-cache and uses a new v6 cache-busted JS/CSS build.
+- Export button remains explicitly visible in the top bar.
+- Export endpoint writes ranked mapped unique video_id,frame_id pairs to answer/.
+
+VALIDATION
+- First-party tests: 124 passed.
+- Python compile: PASS.
+- JavaScript syntax: PASS.
+- Live demo server /kis: PASS.
+- Live verifier: PASS.
+- Export endpoint: PASS.
+- Export line format validation: PASS.
+
+USE
+1. Overlay this ZIP directly onto E:\Projects\AIC2026\AIC2026.
+2. Run:
+   python scripts\run_ui.py
+3. Open:
+   http://127.0.0.1:8000/kis
+4. In another PowerShell:
+   python scripts\verify_live_kis_export.py
+
+The verifier must report PASS and the KIS page must show:
+Export Top 100 [Alt+E]

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import threading
 import time
 from typing import Any
 
@@ -18,7 +19,23 @@ class RetrievalEngine:
         self.config = config or RetrievalConfig()
         self.siglip = SigLIPBackend(self.config)
         self.query = QueryProcessor(self.config)
-        self.objects = ObjectIndex(self.config, self.siglip)
+        # Modern KIS/TRAKE use the specialized shared sparse object branch.
+        # The legacy ObjectIndex is still required by RetrievalEngine.search(),
+        # but constructing it eagerly at server startup duplicates object-index
+        # work/mappings that most live requests never use.  Keep API compatibility
+        # through a thread-safe lazy property.
+        self._objects: ObjectIndex | None = None
+        self._objects_lock = threading.RLock()
+
+    @property
+    def objects(self) -> ObjectIndex:
+        current = self._objects
+        if current is not None:
+            return current
+        with self._objects_lock:
+            if self._objects is None:
+                self._objects = ObjectIndex(self.config, self.siglip)
+            return self._objects
 
     def search(
         self,

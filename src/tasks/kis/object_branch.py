@@ -242,6 +242,96 @@ class ObjectRetrievalBranch:
         count_quality[counts <= 0] = 0.0
         return max_conf * count_quality
 
+    def _constraint_sparse_postings(
+        self,
+        constraint: ObjectConstraint,
+    ) -> tuple[np.ndarray, np.ndarray]:
+        """Return only positive posting rows for one constraint.
+
+        Prepared object postings already store one row per (class, frame), so
+        materializing a dense 177k-element vector for every query constraint is
+        unnecessary.  This helper preserves the exact scoring formula used by
+        ``_constraint_vector`` while keeping work proportional to matching
+        postings.
+        """
+        if not self.postings_ready:
+            dense = self._constraint_vector(constraint)
+            frames = np.flatnonzero(dense > 0).astype(np.int64, copy=False)
+            return frames, np.asarray(dense[frames], dtype=np.float32)
+
+        assert self.posting_class_offsets is not None
+        assert self.posting_frames is not None
+        assert self.posting_scores is not None
+        assert self.posting_counts is not None
+        cid = int(constraint.class_id)
+        if cid < 0 or cid + 1 >= len(self.posting_class_offsets):
+            return np.empty(0, dtype=np.int64), np.empty(0, dtype=np.float32)
+        start = int(self.posting_class_offsets[cid])
+        end = int(self.posting_class_offsets[cid + 1])
+        if end <= start:
+            return np.empty(0, dtype=np.int64), np.empty(0, dtype=np.float32)
+
+        frames = np.asarray(self.posting_frames[start:end], dtype=np.int64)
+        scores = np.asarray(self.posting_scores[start:end], dtype=np.float32)
+        if constraint.count is None:
+            return frames, scores
+
+        counts = np.asarray(self.posting_counts[start:end], dtype=np.float32)
+        quality = np.exp(-0.75 * np.abs(counts - float(constraint.count))).astype(np.float32)
+        return frames, scores * quality
+
+    def _search_sparse_postings(
+        self,
+        constraints: list[ObjectConstraint],
+        *,
+        top_k: int,
+    ) -> list[tuple[int, float]]:
+        """Exact-equivalent object fusion over the sparse union of hits.
+
+        The previous implementation stacked ``n_constraints x n_frames`` dense
+        arrays.  For prepared postings this computes the same
+
+          mean(score) * (0.60 + 0.40 * coverage)
+
+        only on frames that have at least one positive object hit.
+        """
+        frame_parts: list[np.ndarray] = []
+        score_parts: list[np.ndarray] = []
+        for constraint in constraints:
+            frames, scores = self._constraint_sparse_postings(constraint)
+            if frames.size:
+                positive = scores > 0
+                if np.any(positive):
+                    frame_parts.append(frames[positive])
+                    score_parts.append(scores[positive])
+        if not frame_parts:
+            return []
+
+        all_frames = np.concatenate(frame_parts).astype(np.int64, copy=False)
+        all_scores = np.concatenate(score_parts).astype(np.float32, copy=False)
+        unique_frames, inverse = np.unique(all_frames, return_inverse=True)
+        score_sum = np.zeros(unique_frames.size, dtype=np.float32)
+        hit_count = np.zeros(unique_frames.size, dtype=np.int16)
+        np.add.at(score_sum, inverse, all_scores)
+        np.add.at(hit_count, inverse, 1)
+
+        denom = float(len(constraints))
+        mean_score = score_sum / denom
+        coverage = hit_count.astype(np.float32) / denom
+        combined = mean_score * (0.60 + 0.40 * coverage)
+
+        k = min(max(1, int(top_k)), unique_frames.size)
+        if unique_frames.size > k:
+            local = np.argpartition(combined, -k)[-k:]
+        else:
+            local = np.arange(unique_frames.size, dtype=np.int64)
+        # Deterministic score-desc / index-asc ordering.  The dense path only
+        # specified score order; this stable secondary key removes platform
+        # dependent tie ordering without changing any non-tied result.
+        order = np.lexsort((unique_frames[local], -combined[local]))
+        selected = local[order]
+        return [(int(unique_frames[i]), float(combined[i])) for i in selected]
+
     def search(
         self,
         query: str,
@@ -255,6 +345,19 @@ class ObjectRetrievalBranch:
         if not constraints:
             return [], []
 
+        if self.postings_ready:
+            ranked_pairs = self._search_sparse_postings(constraints, top_k=top_k)
+            results: list[dict[str, Any]] = []
+            for index, score in ranked_pairs:
+                row = dict(self.metadata[index])
+                row["index"] = index
+                row["cosine_score"] = score
+                row["object_score"] = score
+                results.append(row)
+            return results, constraints
+
+        # Compatibility fallback for legacy indexes that do not have prepared
+        # postings yet.
         vectors = [self._constraint_vector(item) for item in constraints]
         stack = np.stack(vectors, axis=0)
         coverage = (stack > 0).mean(axis=0)

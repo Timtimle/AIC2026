@@ -1,0 +1,33 @@
+AIC2026 KIS Export Top-100 — FIXED BUILD v5 (2026-08-20)
+=========================================================
+
+IMPORTANT: This ZIP is intentionally FLAT. Its top level is the AIC2026 project
+root (src/, ui/, scripts/, tests/, ...). There is NO extra aic_testy/ wrapper.
+
+Install:
+1) Stop the running UI (Ctrl+C).
+2) Extract this ZIP directly over:
+   E:\Projects\AIC2026\AIC2026
+   and replace files.
+3) Start:
+   cd E:\Projects\AIC2026\AIC2026
+   python scripts\run_ui.py
+4) Open http://127.0.0.1:8000/kis
+
+Expected visible control in the TOP BAR:
+   Export Top 100  Alt+E
+
+Behavior:
+- Fresh Top-100 search using current query + current KIS mode.
+- Saves to answer\KIS_YYYYMMDD_HHMMSS_<queryhash>_<nonce>.txt
+- Headerless UTF-8 lines: video_id,frame_id
+- Uses mapped/original frame_id only; keyframe_id is never substituted.
+- Invalid/unmapped rows and exact duplicate pairs are skipped without reordering.
+- Alt+E always triggers export; plain E works when not typing.
+- /kis is served with no-store headers to prevent stale HTML shells.
+
+Quick code tests:
+   python -m pytest -q tests/test_kis_export_v4.py tests/test_submission_export.py
+
+Build marker:
+   kis-export-top100-v5-20260820

@@ -1,0 +1,72 @@
+AIC2026 LAST-RESORT OPEN-SOURCE CROSS-AUDIT PATCH V2
+====================================================
+
+Target project root:
+E:\Projects\AIC2026\AIC2026
+
+APPLY
+-----
+1. Make sure no Python/UI process is currently writing source files.
+2. Back up your current source or run `git status --short` first.
+3. Extract this ZIP DIRECTLY over:
+   E:\Projects\AIC2026\AIC2026
+   and allow replacement of the listed source/test/UI files.
+
+This ZIP contains NO data/, models/, indexes/, outputs/, caches, secrets or .env.
+
+VERIFY
+------
+From project root:
+
+python -m pytest -q tests -p no:cacheprovider
+python -m compileall -q src scripts tests
+node --check ui\kis.js
+
+Expected source-snapshot test result when applied to the matching base:
+135 passed
+
+ROUTER DRY RUN
+--------------
+If your official query txt files are in a directory:
+
+python scripts\diagnose_temporal_kis.py <QUERY_DIRECTORY>
+
+The audited 18-query preliminary pack routes only p1-12, p1-13, p1-14, p1-20 and p1-25.
+
+REAL LOCAL A/B (IMPORTANT)
+--------------------------
+This source package cannot contain your 177,321-frame local index. Run:
+
+python scripts\eval_temporal_kis_ablation.py benchmarks\temporal_kis_manual_cases.json --out outputs\temporal_kis_lastresort_v2.json
+
+Compare baseline_video_rank vs temporal_video_rank and latency before relying on the new branch for leaderboard claims.
+
+RUN UI
+------
+Use the project's normal UI launch command. If using the FastAPI entry point directly, follow your current README/start script; this patch does not replace your server startup contract.
+
+ROLLBACK JUST TEMPORAL KIS
+--------------------------
+In the configuration/profile override set:
+
+use_temporal_kis=False
+
+FAST mode already bypasses temporal KIS automatically.
+
+CHANGED / NEW FILES
+-------------------
+src/tasks/kis/temporal.py
+src/tasks/kis/config.py
+src/tasks/kis/pipeline.py
+src/tasks/qa/pipeline.py
+ui/kis.html
+ui/kis.js
+scripts/diagnose_temporal_kis.py
+scripts/eval_temporal_kis_ablation.py
+tests/test_temporal_kis.py
+tests/test_final_consolidation_v9.py
+benchmarks/temporal_kis_manual_cases.json
+docs/TEMPORAL_KIS_LAST_RESORT_V2.md
+docs/LAST_RESORT_OPEN_SOURCE_AUDIT_V2.md
+
+DO NOT copy data/models/index/output folders from anywhere else for this patch.

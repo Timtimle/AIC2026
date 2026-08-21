@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import gc
 import json
+import threading
 from collections import OrderedDict
 from typing import Any
 
@@ -33,6 +34,10 @@ class SigLIPBackend:
         self.device = self._resolve_device(str(self.config.siglip_device))
         self._text_cache: OrderedDict[str, np.ndarray] = OrderedDict()
         self._text_cache_max = 512
+        # KIS and TRAKE share this backend and can be dispatched by separate
+        # UI workers. Serialize only text encoding/cache mutation; exact matrix
+        # search remains outside this lock.
+        self._encode_lock = threading.RLock()
         self._load_index()
         self.search_matrix = DenseSearchMatrix(
             self.features,
@@ -135,50 +140,51 @@ class SigLIPBackend:
             self._text_cache.popitem(last=False)
 
     def encode_texts(self, queries: list[str]) -> np.ndarray:
-        if not queries:
-            raise ValueError("queries must not be empty")
-        assert self.model is not None
-        assert self.tokenizer is not None
+        with self._encode_lock:
+            if not queries:
+                raise ValueError("queries must not be empty")
+            assert self.model is not None
+            assert self.tokenizer is not None
 
-        output: list[np.ndarray | None] = [None] * len(queries)
-        missing_texts: list[str] = []
-        missing_positions: list[int] = []
-        for i, query in enumerate(queries):
-            cached = self._cache_get(query)
-            if cached is not None:
-                output[i] = cached
-            else:
-                missing_texts.append(query)
-                missing_positions.append(i)
-
-        if missing_texts:
-            tokens = self.tokenizer(missing_texts)
-            if isinstance(tokens, dict):
-                tokens = {key: value.to(self.device) for key, value in tokens.items()}
-            else:
-                tokens = tokens.to(self.device)
-
-            with torch.inference_mode():
-                if isinstance(tokens, dict):
-                    try:
-                        text_features = self.model.encode_text(**tokens, normalize=True)
-                    except TypeError:
-                        text_features = self.model.encode_text(tokens, normalize=True)
+            output: list[np.ndarray | None] = [None] * len(queries)
+            missing_texts: list[str] = []
+            missing_positions: list[int] = []
+            for i, query in enumerate(queries):
+                cached = self._cache_get(query)
+                if cached is not None:
+                    output[i] = cached
                 else:
-                    text_features = self.model.encode_text(tokens, normalize=True)
+                    missing_texts.append(query)
+                    missing_positions.append(i)
 
-            vectors = text_features.float().cpu().numpy().astype(np.float32, copy=False)
-            if vectors.ndim != 2:
-                raise RuntimeError(f"Invalid text embedding shape: {vectors.shape}")
-            if vectors.shape[1] != self.features.shape[1]:
-                raise RuntimeError(
-                    f"Query dim {vectors.shape[1]} != index dim {self.features.shape[1]}"
-                )
-            for pos, query, vec in zip(missing_positions, missing_texts, vectors):
-                output[pos] = vec.copy()
-                self._cache_put(query, vec)
+            if missing_texts:
+                tokens = self.tokenizer(missing_texts)
+                if isinstance(tokens, dict):
+                    tokens = {key: value.to(self.device) for key, value in tokens.items()}
+                else:
+                    tokens = tokens.to(self.device)
 
-        return np.stack([np.asarray(vec, dtype=np.float32) for vec in output], axis=0)
+                with torch.inference_mode():
+                    if isinstance(tokens, dict):
+                        try:
+                            text_features = self.model.encode_text(**tokens, normalize=True)
+                        except TypeError:
+                            text_features = self.model.encode_text(tokens, normalize=True)
+                    else:
+                        text_features = self.model.encode_text(tokens, normalize=True)
+
+                vectors = text_features.float().cpu().numpy().astype(np.float32, copy=False)
+                if vectors.ndim != 2:
+                    raise RuntimeError(f"Invalid text embedding shape: {vectors.shape}")
+                if vectors.shape[1] != self.features.shape[1]:
+                    raise RuntimeError(
+                        f"Query dim {vectors.shape[1]} != index dim {self.features.shape[1]}"
+                    )
+                for pos, query, vec in zip(missing_positions, missing_texts, vectors):
+                    output[pos] = vec.copy()
+                    self._cache_put(query, vec)
+
+            return np.stack([np.asarray(vec, dtype=np.float32) for vec in output], axis=0)
 
     def score_texts(self, queries: list[str]) -> np.ndarray:
         """Return exact normalized-IP scores as shape (queries, frames)."""

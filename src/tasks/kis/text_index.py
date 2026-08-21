@@ -30,10 +30,11 @@ def _fts_quote(token: str) -> str:
 class AuxiliaryTextIndex:
     """SQLite FTS5 side index for OCR, ASR/transcripts and captions.
 
-    Schema v4 keeps accent-insensitive normalized text, splits generic
-    alpha/digit boundaries (e.g. HTV9 -> HTV 9), and adds a compact trigram
-    side index so OCR spacing/merging errors are searchable. Older v1-v3
-    databases remain readable; the OCR scorer degrades gracefully.
+    Schema v6 keeps Unicode-aware accent-insensitive normalized text, splits
+    generic alpha/digit boundaries (e.g. HTV9 -> HTV 9), preserves non-Latin
+    scripts, stores ASR timestamps, and keeps a compact trigram side index so
+    OCR spacing/merging errors are searchable. Older databases remain readable;
+    the OCR scorer degrades gracefully until the index is rebuilt.
     """
 
     def __init__(self, project_root: Path, db_path: str, metadata: list[dict[str, Any]]) -> None:

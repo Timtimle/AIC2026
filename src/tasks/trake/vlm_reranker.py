@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parents[3]
 OUT_DIR = ROOT / "outputs" / "vlm_rerank_runtime"
 META_PATH = ROOT / "data" / "index_siglip2" / "metadata.jsonl"
 
-VLM_RERANKER_VERSION = "robust-v2"
+VLM_RERANKER_VERSION = "gpt56-structured-v3"
 
 
 def _clean(value: Any) -> str:
@@ -86,35 +86,48 @@ def _extract_events(decomposition: Any) -> list[dict[str, str]]:
 
 
 class _MetadataResolver:
-    def __init__(self) -> None:
+    def __init__(self, metadata: list[dict[str, Any]] | None = None) -> None:
         self.by_index: dict[int, dict[str, Any]] = {}
         self.by_pair: dict[tuple[str, str], dict[str, Any]] = {}
         self._video_cache: dict[str, list[tuple[int, dict[str, Any]]]] = {}
 
-        if not META_PATH.exists():
-            raise FileNotFoundError(f"SigLIP metadata not found: {META_PATH}")
+        if metadata is None:
+            if not META_PATH.exists():
+                raise FileNotFoundError(f"SigLIP metadata not found: {META_PATH}")
+            rows: list[dict[str, Any]] = []
+            with META_PATH.open("r", encoding="utf-8") as f:
+                for line in f:
+                    line = line.strip()
+                    if not line:
+                        continue
+                    row = json.loads(line)
+                    if isinstance(row, dict):
+                        rows.append(row)
+        else:
+            # The live TRAKE pipeline already owns the canonical 177k metadata
+            # rows through the shared SigLIP runtime. Reusing them avoids
+            # reparsing metadata.jsonl for every DEEP/VLM query.
+            rows = metadata
 
-        with META_PATH.open("r", encoding="utf-8") as f:
-            for fallback_index, line in enumerate(f):
-                line = line.strip()
-                if not line:
-                    continue
-                row = json.loads(line)
-                if not isinstance(row, dict):
-                    continue
+        by_video: dict[str, list[tuple[int, dict[str, Any]]]] = {}
+        for fallback_index, row in enumerate(rows):
+            if not isinstance(row, dict):
+                continue
+            raw_index = row.get("index", fallback_index)
+            try:
+                index = int(raw_index)
+            except Exception:
+                index = fallback_index
+            self.by_index[index] = row
+            vid = _video_id(row.get("video_id"))
+            kid = _clean(row.get("keyframe_id"))
+            if vid and kid:
+                self.by_pair[(vid, kid)] = row
+                by_video.setdefault(vid, []).append((index, row))
 
-                raw_index = row.get("index", fallback_index)
-                try:
-                    index = int(raw_index)
-                except Exception:
-                    index = fallback_index
-
-                self.by_index[index] = row
-
-                vid = _video_id(row.get("video_id"))
-                kid = _clean(row.get("keyframe_id"))
-                if vid and kid:
-                    self.by_pair[(vid, kid)] = row
+        for vid, video_rows in by_video.items():
+            video_rows.sort(key=lambda item: item[0])
+            self._video_cache[vid] = video_rows
 
     def nearby(
         self,
@@ -128,40 +141,24 @@ class _MetadataResolver:
         count = max(1, int(count))
         radius = max(1, int(radius))
 
-        rows = self._video_cache.get(vid)
-        if rows is None:
-            rows = [
-                (index, row)
-                for index, row in self.by_index.items()
-                if _video_id(row.get("video_id")) == vid
-            ]
-            rows.sort(key=lambda item: item[0])
-            self._video_cache[vid] = rows
-
+        rows = self._video_cache.get(vid, [])
         if not rows:
-            return [
-                (
-                    _clean(frame.get("keyframe_id")),
-                    self.resolve(frame, vid),
-                )
-            ]
+            return [(
+                _clean(frame.get("keyframe_id")),
+                self.resolve(frame, vid),
+            )]
 
-        raw_position = frame.get(
-            "local_position",
-            frame.get("position"),
-        )
+        raw_position = frame.get("local_position", frame.get("position"))
         try:
             center = int(raw_position)
         except Exception:
             center = None
 
         if center is None or center < 0 or center >= len(rows):
-            return [
-                (
-                    _clean(frame.get("keyframe_id")),
-                    self.resolve(frame, vid),
-                )
-            ]
+            return [(
+                _clean(frame.get("keyframe_id")),
+                self.resolve(frame, vid),
+            )]
 
         if count == 1:
             offsets = [0]
@@ -176,17 +173,12 @@ class _MetadataResolver:
             position = max(0, min(len(rows) - 1, center + int(offset)))
             if position not in positions:
                 positions.append(position)
-
         if center not in positions:
             positions.append(center)
-
         positions.sort()
 
         if len(positions) > count:
-            ranked = sorted(
-                positions,
-                key=lambda p: (abs(p - center), p),
-            )[:count]
+            ranked = sorted(positions, key=lambda p: (abs(p - center), p))[:count]
             positions = sorted(ranked)
 
         output: list[tuple[str, Path]] = []
@@ -199,13 +191,7 @@ class _MetadataResolver:
                 "path": row.get("path"),
                 "image_path": row.get("image_path"),
             }
-            output.append(
-                (
-                    _clean(row.get("keyframe_id")),
-                    self.resolve(temp, vid),
-                )
-            )
-
+            output.append((_clean(row.get("keyframe_id")), self.resolve(temp, vid)))
         return output
 
     def resolve(self, frame: dict[str, Any], video_id: str) -> Path:
@@ -591,6 +577,7 @@ def _call(
     rows: list[dict[str, Any]],
     detail: str,
     phase: str,
+    reasoning_effort: str = "low",
 ) -> list[dict[str, Any]]:
     content: list[dict[str, Any]] = [
         {"type": "input_text", "text": _prompt(query, events, rows, phase)}
@@ -614,11 +601,52 @@ def _call(
             }
         )
 
+    expected_ids = [row["candidate_id"] for row in rows]
+    ranking_schema = {
+        "type": "object",
+        "additionalProperties": False,
+        "properties": {
+            "ranking": {
+                "type": "array",
+                "minItems": len(rows),
+                "maxItems": len(rows),
+                "items": {
+                    "type": "object",
+                    "additionalProperties": False,
+                    "properties": {
+                        "candidate_id": {"type": "string", "enum": expected_ids},
+                        "score": {"type": "number", "minimum": 0, "maximum": 100},
+                        "event_scores": {
+                            "type": "array",
+                            "minItems": len(events),
+                            "maxItems": len(events),
+                            "items": {"type": "number", "minimum": 0, "maximum": 100},
+                        },
+                        "reason": {"type": "string", "maxLength": 240},
+                    },
+                    "required": ["candidate_id", "score", "event_scores", "reason"],
+                },
+            },
+        },
+        "required": ["ranking"],
+    }
+
     # API/network/model failures must not kill the whole TRAKE query.
     try:
         response = client.responses.create(
             model=model,
+            reasoning={"effort": reasoning_effort},
             input=[{"role": "user", "content": content}],
+            text={
+                "format": {
+                    "type": "json_schema",
+                    "name": f"trake_{phase}_ranking",
+                    "strict": True,
+                    "schema": ranking_schema,
+                },
+                "verbosity": "low",
+            },
+            store=False,
         )
     except Exception as exc:
         print(
@@ -750,6 +778,7 @@ def rerank_dante_results(
     decomposition: Any,
     results: list[dict[str, Any]],
     config: Any,
+    metadata: list[dict[str, Any]] | None = None,
 ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     """
     Rerank the first config.vlm_top_k DANTE results and preserve the remaining tail.
@@ -760,7 +789,9 @@ def rerank_dante_results(
 
     started = time.perf_counter()
 
-    model = str(getattr(config, "vlm_model", "gpt-4.1"))
+    model = str(getattr(config, "vlm_model", "gpt-5.6-sol"))
+    coarse_reasoning = str(getattr(config, "vlm_reasoning_coarse", "low") or "low").strip().lower()
+    refine_reasoning = str(getattr(config, "vlm_reasoning_refine", "medium") or "medium").strip().lower()
     top_k = max(1, int(getattr(config, "vlm_top_k", 20)))
     refine_top = max(1, int(getattr(config, "vlm_refine_top", 5)))
     refine_frames_per_event = max(
@@ -795,7 +826,7 @@ def rerank_dante_results(
         ) from exc
 
     events = _extract_events(decomposition)
-    resolver = _MetadataResolver()
+    resolver = _MetadataResolver(metadata=metadata)
 
     stamp = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
     run_dir = OUT_DIR / stamp
@@ -821,11 +852,13 @@ def rerank_dante_results(
     print(
         f"\n[VLM] coarse rerank Top-{top_k} "
         f"| refine Top-{refine_top} | model={model} "
+        f"| reasoning={coarse_reasoning}/{refine_reasoning} "
         f"| reranker={VLM_RERANKER_VERSION}"
     )
     try:
         coarse = _call(
-            client, model, query, events, rows, detail="low", phase="coarse"
+            client, model, query, events, rows, detail="low", phase="coarse",
+            reasoning_effort=coarse_reasoning,
         )
     except Exception as exc:
         print(
@@ -923,6 +956,7 @@ def rerank_dante_results(
                 refine_rows,
                 detail="high",
                 phase="refine",
+                reasoning_effort=refine_reasoning,
             )
         except Exception as exc:
             print(
@@ -995,6 +1029,9 @@ def rerank_dante_results(
     return reranked + tail, {
         "enabled": True,
         "model": model,
+        "reasoning_coarse": coarse_reasoning,
+        "reasoning_refine": refine_reasoning,
+        "reranker_version": VLM_RERANKER_VERSION,
         "top_k": top_k,
         "refine_top": refine_top,
         "refine_frames_per_event": refine_frames_per_event,

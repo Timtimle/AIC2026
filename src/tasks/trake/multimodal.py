@@ -82,6 +82,7 @@ class TrakeMultimodalEvidence:
         self.last_event_branches: list[list[dict[str, Any]]] = []
         self.last_status: dict[str, Any] = {}
         self._runtime_disabled: set[str] = set()
+        self._prefetched_pe_rows: dict[str, tuple[str, list[dict[str, Any]]]] = {}
 
     def status(self) -> dict[str, Any]:
         status = {
@@ -176,14 +177,46 @@ class TrakeMultimodalEvidence:
 
         if self.config.use_pe_core and self.pe_backend.ready:
             query = event.focus or event.visual or event.anchor
-            try:
-                rows = self.pe_backend.search(query, top_k=self.config.pe_top_k)
-                output.append(EventEvidence("pe_core", rows, self.config.pe_weight, query))
-            except Exception as exc:
-                self._runtime_disabled.add("pe_core")
-                output.append(EventEvidence("pe_core", [], 0.0, query, error=str(exc)))
+            prefetched = self._prefetched_pe_rows.get(str(event.event_id))
+            if prefetched is not None and prefetched[0] == query:
+                output.append(EventEvidence("pe_core", prefetched[1], self.config.pe_weight, query))
+            else:
+                try:
+                    rows = self.pe_backend.search(query, top_k=self.config.pe_top_k)
+                    output.append(EventEvidence("pe_core", rows, self.config.pe_weight, query))
+                except Exception as exc:
+                    self._runtime_disabled.add("pe_core")
+                    output.append(EventEvidence("pe_core", [], 0.0, query, error=str(exc)))
 
         return output
+
+    def _prefetch_pe(self, events: list[TrakeEvent]) -> None:
+        """Batch PE retrieval for all TRAKE events without changing scoring.
+
+        The prefetch is fail-open: if batching is unavailable or fails, the
+        normal per-event search path remains active.
+        """
+        self._prefetched_pe_rows = {}
+        if (
+            not getattr(self.config, "use_pe_core", False)
+            or "pe_core" in self._runtime_disabled
+            or not getattr(self.pe_backend, "ready", False)
+            or not events
+        ):
+            return
+        search_many = getattr(self.pe_backend, "search_many", None)
+        if not callable(search_many):
+            return
+        queries = [event.focus or event.visual or event.anchor for event in events]
+        try:
+            rows_by_event = search_many(queries, top_k=self.config.pe_top_k)
+        except Exception:
+            # Do not disable PE here: the legacy per-event path may still work.
+            return
+        if len(rows_by_event) != len(events):
+            return
+        for event, query, rows in zip(events, queries, rows_by_event):
+            self._prefetched_pe_rows[str(event.event_id)] = (query, rows)
 
     def _quality(self, branch: EventEvidence, row: dict[str, Any]) -> tuple[float, bool]:
         modality = branch.modality
@@ -226,6 +259,7 @@ class TrakeMultimodalEvidence:
         all_event_evidence: list[dict[int, dict[str, Any]]] = []
         all_branch_debug: list[list[dict[str, Any]]] = []
 
+        self._prefetch_pe(events)
         for event_index, event in enumerate(events):
             branches = self._collect_event(event)
             evidence_by_frame: dict[int, dict[str, Any]] = {}
